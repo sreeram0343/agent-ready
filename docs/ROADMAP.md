@@ -36,5 +36,5 @@ the corresponding need appears.
       prioritized fixes and comparisons across scans.
 - [x] Package with Docker and verify local deployment, health checks,
       request logs, configuration rollback and data retention.
-- [ ] Automate checks with GitHub Actions.
-- [ ] Publish a reproducible demo, evaluation results and architecture notes.
+- [x] Automate checks with GitHub Actions.
+- [x] Publish a reproducible demo, evaluation results and architecture notes.

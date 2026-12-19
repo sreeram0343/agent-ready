@@ -17,6 +17,9 @@ async def check() -> None:
             await page.get_by_label("API token").wait_for()
             await page.get_by_text("Cancel", exact=True).click()
             assert await page.locator("h1").inner_text() == "atlas.example"
+            if width == 1280 and os.getenv("CAPTURE_DEMO") == "1":
+                await page.get_by_text("Offline demo", exact=True).wait_for()
+                await page.screenshot(path="docs/dashboard.png", full_page=True)
             await page.locator("details").nth(1).locator("summary").click()
             await page.locator("details").nth(1).locator("li").first.wait_for()
             await page.get_by_label("Page path").select_option("1")

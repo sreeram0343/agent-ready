@@ -1,14 +1,41 @@
-# agent-ready
+# AgentReady
 
-An AI agent readiness engine that simulates browser-based tasks, evaluates agent performance, identifies failure points and generates actionable recommendations.
+[![Verify AgentReady](https://github.com/sreeram0343/agent-ready/actions/workflows/verify.yml/badge.svg)](https://github.com/sreeram0343/agent-ready/actions/workflows/verify.yml)
 
-Phase 1 sets up the Python workspace. The entry point prints a startup message.
+AgentReady helps teams find website changes that make pages easier for agents
+to discover and understand. Scan an approved site, inspect the evidence behind
+each score, and compare results across releases. A separate offline benchmark
+tests whether browser tasks actually reach their intended destinations.
 
-From the repository root in PowerShell, create the environment once and run the application:
+![Synthetic report showing score change, priority fixes and page evidence](docs/dashboard.png)
+
+## Try the dashboard
+
+With Node.js 22.18+ and npm, run the following from the repository root.
+
+```powershell
+npm.cmd --prefix web ci
+npm.cmd --prefix web run dev -- --hostname 127.0.0.1
+```
+
+Open http://127.0.0.1:3000. Under **Scan history**, compare the two synthetic
+Atlas reports. The score climbs from 56.00 to 80.34 across the same five
+pages. Open the first fix to see the three pages still missing a language
+declaration. Select `/support` in **Page evidence** to inspect its other issues.
+The demo uses no credentials, database or external website requests.
+
+- [Run the full stack, check health and roll back](docs/OPERATIONS.md)
+- [Architecture, interfaces and evaluation results](docs/ARCHITECTURE.md)
+- [Development roadmap](docs/ROADMAP.md)
+
+## Python setup
+
+Use Python 3.11+ from the repository root in PowerShell.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe main.py
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m playwright install chromium
 ```
 
 ## Website discovery
@@ -18,7 +45,6 @@ you have permission to crawl. Supply its final origin, including HTTPS where
 applicable. Cross-origin redirects are blocked, including changes of scheme.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 $url = Read-Host "Approved public website URL"
 .\.venv\Scripts\agentready.exe $url --max-pages 5 --concurrency 2
 .\.venv\Scripts\python.exe -m agentready $url --max-pages 5 --json
