@@ -1,0 +1,141 @@
+"""Run link-following tasks on in-memory HTML with no live website access."""
+
+import asyncio
+import os
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from enum import StrEnum
+from pathlib import Path
+from urllib.parse import urldefrag
+
+from playwright.async_api import Browser, Error, Route, async_playwright
+from playwright.async_api import TimeoutError as BrowserTimeout
+from pydantic import BaseModel, ConfigDict, Field
+
+from agentready.core.exceptions import AnalysisError
+
+ORIGIN = "https://agentready.invalid"
+
+
+class Task(BaseModel):
+    """Click exact accessible names and verify both location and visible heading."""
+
+    model_config = ConfigDict(
+        extra="forbid", str_strip_whitespace=True, str_min_length=1
+    )
+    start: str = Field(default="/", pattern=r"^/[^?#\s]*$")
+    links: list[str] = Field(min_length=1, max_length=10)
+    destination: str = Field(pattern=r"^/[^?#\s]*$")
+    heading: str
+
+
+class Outcome(StrEnum):
+    SUCCESS = "success"
+    MISSING = "missing_link"
+    AMBIGUOUS = "ambiguous_link"
+    BLOCKED = "blocked_target"
+    WRONG_PAGE = "wrong_destination"
+    WRONG_HEADING = "missing_heading"
+    TIMEOUT = "timeout"
+    ERROR = "browser_error"
+
+
+class Run(BaseModel):
+    """Keep only progress and outcome, without browser logs or page data."""
+
+    outcome: Outcome
+    clicks: int = 0
+
+
+@asynccontextmanager
+async def browser_session() -> AsyncIterator[Browser]:
+    """Reuse the browser process, never a task's cookies or storage."""
+    try:
+        async with async_playwright() as engine:
+            # Use an installed Windows browser when bundled Chromium is absent.
+            channel = None
+            if os.name == "nt" and not Path(engine.chromium.executable_path).exists():
+                channel = "msedge"
+            browser = await engine.chromium.launch(channel=channel, headless=True)
+            try:
+                yield browser
+            finally:
+                await browser.close()
+    except (Error, OSError):
+        raise AnalysisError(
+            "Browser unavailable. Run python -m playwright install chromium."
+        ) from None
+
+
+async def navigate(
+    browser: Browser, task: Task, pages: Mapping[str, str], *, timeout: float = 10
+) -> Run:
+    """Replay only supplied snapshots. No action can submit forms or fetch live HTML."""
+    snapshots = {
+        ORIGIN + path: body for path, body in pages.items() if path.startswith("/")
+    }
+    clicks = 0
+
+    async def serve(route: Route) -> None:
+        request = route.request
+        if (
+            request.method != "GET"
+            or request.resource_type != "document"
+            or request.url not in snapshots
+        ):
+            await route.abort()
+            return
+        await route.fulfill(
+            content_type="text/html; charset=utf-8",
+            body=snapshots[request.url],
+            headers={
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+            },
+        )
+
+    if ORIGIN + task.start not in snapshots:
+        return Run(outcome=Outcome.BLOCKED)
+    context = await browser.new_context(
+        offline=True,
+        java_script_enabled=False,
+        service_workers="block",
+        accept_downloads=False,
+        locale="en-US",
+        timezone_id="UTC",
+    )
+    try:
+        async with asyncio.timeout(timeout):
+            await context.route("**/*", serve)
+            page = await context.new_page()
+            await page.goto(ORIGIN + task.start)
+            for name in task.links:
+                # Role locators follow the accessibility tree, including aria-label.
+                link = page.get_by_role("link", name=name, exact=True)
+                count = await link.count()
+                if count != 1:
+                    return Run(
+                        outcome=Outcome.MISSING if not count else Outcome.AMBIGUOUS,
+                        clicks=clicks,
+                    )
+                target = await link.evaluate("""a => a instanceof HTMLAnchorElement &&
+                    a.hasAttribute('href') && !a.hasAttribute('download') &&
+                    (!a.target || a.target === '_self') ? a.href : ''""")
+                if urldefrag(target).url not in snapshots:
+                    return Run(outcome=Outcome.BLOCKED, clicks=clicks)
+                await link.click()
+                clicks += 1
+                await page.wait_for_load_state("domcontentloaded")
+
+            if urldefrag(page.url).url != ORIGIN + task.destination:
+                return Run(outcome=Outcome.WRONG_PAGE, clicks=clicks)
+            headings = page.get_by_role("heading", name=task.heading, exact=True)
+            for heading in await headings.all():
+                if await heading.is_visible():
+                    return Run(outcome=Outcome.SUCCESS, clicks=clicks)
+            return Run(outcome=Outcome.WRONG_HEADING, clicks=clicks)
+    except (TimeoutError, BrowserTimeout):
+        return Run(outcome=Outcome.TIMEOUT, clicks=clicks)
+    except Error:
+        return Run(outcome=Outcome.ERROR, clicks=clicks)
+    finally:
+        await context.close()

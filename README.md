@@ -49,3 +49,13 @@ missing alt attributes when those checks apply. Each category is the percentage
 of applicable checks passed. The two categories contribute equally. The site
 score averages successfully parsed pages and is null for an empty scan.
 These heuristics measure static signals. Measure task completion separately.
+
+## Browser tasks
+
+After installing the project, run `python -m playwright install chromium`
+in the activated environment. Windows can also use installed Edge when
+Playwright Chromium is absent. Run `python -m pytest tests/test_navigation.py`.
+Each task gets a fresh offline browser context. The runner follows up to
+ten exact accessible link names on supplied HTML snapshots and verifies
+the destination path and visible heading. Scripts, live requests, popups
+from targeted links, downloads and form submissions are outside this workflow.
