@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Dashboard from "../app/dashboard";
+import { Brand, ThemeButton } from "../app/brand";
 import demo from "../app/demo.json";
 import type { Scan } from "../app/report";
 import { importReport } from "./import";
@@ -27,19 +28,9 @@ function Showcase() {
     <>
       <header>
         <div className="frame flex items-center gap-3 py-4">
-          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
-            <rect width="36" height="36" rx="11" fill="#7ae7c4" />
-            <path
-              d="M8 25 18 8l10 17M13 20h10"
-              stroke="#103438"
-              strokeWidth="3.5"
-              fill="none"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <b className="text-xl tracking-tight">AgentReady</b>
+          <Brand />
           <a
-            className="ml-auto text-sm text-emerald-100 underline"
+            className="ml-auto text-sm  underline"
             href="https://github.com/sreeram0343/agent-ready"
           >
             GitHub
@@ -66,6 +57,7 @@ function Showcase() {
           >
             {local ? "Close report" : "Open report"}
           </button>
+          <ThemeButton />
         </div>
       </header>
       <main className="frame py-9">
@@ -75,7 +67,7 @@ function Showcase() {
             : "Interactive demo · Compare two sample scans or open a CLI report. Files stay in your browser."}
         </p>
         {error && (
-          <p className="mb-4 text-red-800" role="alert">
+          <p className="mb-4 " role="alert">
             {error}
           </p>
         )}

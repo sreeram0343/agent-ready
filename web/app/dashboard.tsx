@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { animate, motion, useReducedMotion } from "framer-motion";
+import { useEffect, useState } from "react";
 import { average, fixes, previous, type Scan, type Summary } from "./report";
 
 const date = (value: string) =>
@@ -13,6 +14,39 @@ const date = (value: string) =>
 const round = (value: number | null) =>
   value === null ? "—" : Math.round(value);
 
+function Gauge({ score }: { score: number | null }) {
+  const reduced = useReducedMotion();
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (reduced || !score) return;
+    const control = animate(0, score, {
+      duration: 0.85,
+      ease: "easeOut",
+      onUpdate: setValue,
+    });
+    return () => control.stop();
+  }, [score, reduced]);
+  return (
+    <div className="ringScore">
+      <svg viewBox="0 0 120 120" fill="none" strokeWidth="8" aria-hidden="true">
+        <circle cx="60" cy="60" r="54" stroke="var(--wash)" />
+        <motion.circle
+          cx="60"
+          cy="60"
+          r="54"
+          stroke="currentColor"
+          strokeLinecap="round"
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: (score ?? 0) / 100 }}
+          transition={{ duration: reduced ? 0 : 0.85, ease: "easeOut" }}
+        />
+      </svg>
+      <strong>{score === null ? "—" : round(reduced ? score : value)}</strong>
+      <small>/ 100</small>
+    </div>
+  );
+}
+
 export default function Dashboard({
   current,
   history,
@@ -24,6 +58,8 @@ export default function Dashboard({
   select: (key: string) => void;
   busy: boolean;
 }) {
+  const reduced = useReducedMotion();
+  const [metric, setMetric] = useState("");
   const [active, setActive] = useState(0);
   const { pages, failed, attempted, blocked } = current.report;
   const prior = previous(history, current);
@@ -39,38 +75,27 @@ export default function Dashboard({
           <p className="label mb-2">Website readiness</p>
           <h1>{new URL(current.target).host}</h1>
         </div>
-        <label className="flex flex-col gap-1.5 text-sm">
-          Scan history
-          <select
-            disabled={busy}
-            value={current.id}
-            onChange={(e) => select(e.target.value)}
-          >
-            {history.map((s) => (
-              <option key={s.id} value={s.id}>
-                {new URL(s.target).host} · {date(s.created_at)} ·{" "}
-                {round(s.score)} pts · {s.id.slice(0, 6)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {history.length > 1 && (
+          <label className="flex flex-col gap-1.5 text-sm">
+            Scan history
+            <select
+              disabled={busy}
+              value={current.id}
+              onChange={(e) => select(e.target.value)}
+            >
+              {history.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {new URL(s.target).host} · {date(s.created_at)} ·{" "}
+                  {round(s.score)} pts · {s.id.slice(0, 6)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
       <section className="panel overview grid gap-7 md:grid-cols-[1fr_1fr_0.8fr]">
         <div className="flex items-center gap-5">
-          <div
-            className="ringScore"
-            style={{
-              background:
-                "conic-gradient(#087769 " +
-                (current.score ?? 0) +
-                "%, #e6eeec 0)",
-            }}
-          >
-            <div>
-              <strong>{round(current.score)}</strong>
-              <small>/ 100</small>
-            </div>
-          </div>
+          <Gauge score={current.score} />
           <div>
             <h2>Site score</h2>
             {delta === null ? (
@@ -90,17 +115,34 @@ export default function Dashboard({
           {(["discoverability", "semantics"] as const).map((name) => {
             const score = average(pages, name);
             return (
-              <div key={name}>
+              <button
+                className="metric"
+                key={name}
+                aria-pressed={metric === name}
+                onClick={() => setMetric(metric === name ? "" : name)}
+              >
                 <div className="flex justify-between capitalize text-sm font-semibold mb-2">
                   {name}
                   <span>{round(score)}</span>
                 </div>
                 <div className="bar">
-                  <div style={{ width: (score ?? 0) + "%" }} />
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: (score ?? 0) + "%" }}
+                    transition={{ duration: reduced ? 0 : 0.7 }}
+                  />
                 </div>
-              </div>
+              </button>
             );
           })}
+          {metric && (
+            <p className="muted">
+              {metric === "discoverability"
+                ? "How easily agents can identify and navigate your pages."
+                : "How clearly HTML describes structure and controls."}{" "}
+              Worth 50% of the site score.
+            </p>
+          )}
         </div>
         <div className="stats grid content-center gap-2">
           {[
@@ -150,6 +192,25 @@ export default function Dashboard({
           <p className="muted">Inspect the checks behind each page score</p>
           {pages.length > 0 && (
             <>
+              {pages.length > 1 && (
+                <div className="pageBars" role="group" aria-label="Page scores">
+                  {pages.map((p, i) => (
+                    <button
+                      key={i}
+                      aria-label={"Inspect " + p.path}
+                      title={p.path + " · " + round(p.score.overall)}
+                      aria-pressed={active === i}
+                      onClick={() => setActive(i)}
+                    >
+                      <motion.span
+                        initial={{ height: 0 }}
+                        animate={{ height: p.score.overall + "%" }}
+                        transition={{ duration: reduced ? 0 : 0.55 }}
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
               <select
                 className="w-full my-4"
                 aria-label="Page path"

@@ -27,6 +27,7 @@ if (
         "showcase/main.tsx",
         "showcase/import.ts",
         "app/report.ts",
+        "app/brand.tsx",
         "app/dashboard.tsx",
         "app/demo.json",
       ].includes(path),
@@ -38,6 +39,12 @@ const style = await postcss([tailwind({ optimize: true })]).process(
   await readFile("app/globals.css", "utf8"),
   { from: "app/globals.css" },
 );
+const font = await readFile(
+  "node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2",
+);
+const stylesheet =
+  `@font-face{font-family:"Geist Variable";font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64,${font.toString("base64")}) format("woff2")}` +
+  style.css;
 const dir = "dist";
 await mkdir(dir, { recursive: true });
 if (
@@ -50,15 +57,15 @@ const script = result.outputFiles[0].contents;
 const hash = (bytes) =>
   "sha384-" + createHash("sha384").update(bytes).digest("base64");
 const js = hash(script),
-  css = hash(style.css);
+  css = hash(stylesheet);
 await writeFile(dir + "/report.js", script);
-await writeFile(dir + "/report.css", style.css);
+await writeFile(dir + "/report.css", stylesheet);
 await writeFile(
   dir + "/index.html",
   `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '${js}'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '${js}'; style-src 'self' 'unsafe-inline'; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="revision" content="${revision}">

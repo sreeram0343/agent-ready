@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { Brand, ThemeButton } from "./brand";
 import demo from "./demo.json";
 import Dashboard from "./dashboard";
 import type { Scan, Summary } from "./report";
@@ -65,18 +66,8 @@ export default function Home() {
     <>
       <header>
         <div className="frame flex items-center gap-3 py-4">
-          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
-            <rect width="36" height="36" rx="11" fill="#7ae7c4" />
-            <path
-              d="M8 25 18 8l10 17M13 20h10"
-              stroke="#103438"
-              strokeWidth="3.5"
-              fill="none"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <b className="text-xl tracking-tight">AgentReady</b>
-          <span className="ml-auto text-xs text-emerald-100">
+          <Brand />
+          <span className="ml-auto text-xs ">
             {token ? "Connected" : "Offline demo"}
           </span>
           <button
@@ -93,6 +84,7 @@ export default function Home() {
           >
             {token ? "Disconnect" : connecting ? "Cancel" : "Connect API"}
           </button>
+          <ThemeButton />
         </div>
       </header>
       <main className="frame py-9">
@@ -126,7 +118,7 @@ export default function Home() {
           </form>
         )}
         {error && (
-          <p role="alert" className="mb-6 text-red-800">
+          <p role="alert" className="mb-6 ">
             {error}
           </p>
         )}

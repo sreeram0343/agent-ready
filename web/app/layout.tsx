@@ -1,3 +1,4 @@
+import "@fontsource-variable/geist/index.css";
 import "./globals.css";
 import type { ReactNode } from "react";
 

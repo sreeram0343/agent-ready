@@ -22,6 +22,12 @@ async def check() -> None:
                 await page.screenshot(path="docs/dashboard.png", full_page=True)
             await page.locator("details").nth(1).locator("summary").click()
             await page.locator("details").nth(1).locator("li").first.wait_for()
+            await page.get_by_label("Dark mode").click()
+            await page.get_by_label("Light mode").click()
+            await page.locator(".metric").first.click()
+            await page.get_by_text("Worth 50%", exact=False).wait_for()
+            await page.locator(".pageBars button").nth(1).click()
+            assert await page.get_by_label("Page path").input_value() == "1"
             await page.get_by_label("Page path").select_option("1")
             await page.get_by_label("Scan history").select_option("before")
             await page.get_by_text("No comparison").wait_for()
