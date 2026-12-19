@@ -15,9 +15,7 @@ def configure_logging() -> None:
     log_level = logging.DEBUG if settings.debug else logging.INFO
 
     # Include timestamp, severity, module name and message.
-    log_format = (
-        "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
-    )
+    log_format = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
 
     # Send logs to stdout for terminal and container monitoring.
     logging.basicConfig(

@@ -13,9 +13,7 @@ class Settings(BaseSettings):
     # Application settings
     app_name: str = "AgentReady"
 
-    environment: Literal["development", "testing", "production"] = (
-        "development"
-    )
+    environment: Literal["development", "testing", "production"] = "development"
 
     debug: bool = False
 
