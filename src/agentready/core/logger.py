@@ -14,6 +14,10 @@ def configure_logging() -> None:
     # Show detailed logs only when debugging is enabled.
     log_level = logging.DEBUG if settings.debug else logging.INFO
 
+    # HTTP client diagnostics include raw URLs and potentially sensitive headers.
+    for library in ("httpx", "httpcore"):
+        logging.getLogger(library).setLevel(logging.WARNING)
+
     # Include timestamp, severity, module name and message.
     log_format = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
 

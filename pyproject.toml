@@ -13,6 +13,7 @@ requires-python = ">=3.11"
 
 # Runtime dependencies.
 dependencies = [
+    "httpx>=0.28.1,<0.29",
     "pydantic-settings>=2.7,<3.0",
 ]
 

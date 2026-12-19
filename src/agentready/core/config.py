@@ -22,6 +22,9 @@ class Settings(BaseSettings):
 
     # Maximum waiting time for an HTTP response in seconds
     request_timeout: float = Field(default=10.0, gt=0, le=60)
+    connect_timeout: float = Field(default=5.0, gt=0, le=60)
+    max_response_bytes: int = Field(default=2_000_000, ge=1, le=20_000_000)
+    max_redirects: int = Field(default=5, ge=0, le=10)
 
     # Maximum number of simultaneous requests
     max_concurrency: int = Field(default=5, ge=1, le=20)

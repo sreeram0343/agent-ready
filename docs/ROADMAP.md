@@ -12,7 +12,7 @@ the corresponding need appears.
 
 ## 2. Website discovery
 
-- [ ] Build an HTTPX fetcher with request deadlines, size limits and typed errors.
+- [x] Build an HTTPX fetcher with request deadlines, size limits and typed errors.
       Check resolved destinations at connection time and on every redirect.
 - [ ] Parse HTML fixtures, extract links and metadata and bound the crawl by
       origin, robots rules, page budget and concurrency.
