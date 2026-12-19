@@ -64,6 +64,7 @@ class Page(BaseModel):
     structured_data: list[JsonValue]
     # Transient retrieval context must not leak into reports or stored snapshots.
     passages: list[str] = Field(default_factory=list, exclude=True)
+    dates: list[str] = Field(default_factory=list, exclude=True)
     scripts: list[str] = Field(default_factory=list, exclude=True)
     scripted: bool = False
     static_chars: int | None = None
@@ -145,6 +146,7 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
             passages.append(value)
     return Page(
         passages=passages,
+        dates=[_text(tag) for tag in soup.select("time")],
         scripted=bool(scripts),
         scripts=[
             target for tag in scripts if (target := _resolve(base, tag.get("src")))

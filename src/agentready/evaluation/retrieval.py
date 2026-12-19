@@ -1,0 +1,282 @@
+"""Local text classification and read-only retrieval over a bounded snapshot."""
+
+import math
+import re
+from collections import Counter, defaultdict
+from datetime import date
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, Field
+
+from agentready.analyzer.parser import Page, parse_html
+
+# A task is a data query, never a prompt or executable instruction.
+PURPOSES = {
+    "commerce": ("Shop for products", ("product", "price", "availability")),
+    "documentation": ("Learn to use a tool", ("install",)),
+    "portfolio": ("Explore work and skills", ("project", "skills")),
+    "education": ("Explore study options", ("course", "admission")),
+    "saas": ("Compare software plans", ("feature", "price")),
+    "news": ("Read published stories", ("heading", "date")),
+    "blog": ("Read posts", ("heading", "date")),
+    "government": ("Find public services", ("service",)),
+    "corporate": ("Understand a company", ("industry",)),
+    "unknown": ("Undetermined", ("heading",)),
+}
+_QUERIES = {
+    "product": "product shop catalog buy cart",
+    "price": "pricing price cost plans month buy",
+    "availability": "availability stock shipping order sold",
+    "install": "install installation setup start pip npm cargo yarn",
+    "project": "project work portfolio",
+    "skills": "skills technologies stack",
+    "course": "course program degree",
+    "admission": "admission requirements eligibility",
+    "feature": "feature capabilities tools",
+    "date": "date news published posted article",
+    "service": "service resident apply",
+    "industry": "industry sector",
+    "heading": "title heading article",
+}
+_PATTERNS = {
+    "price": r"(?:[$£€₹]\s?\d[\d,.]*\d|[$£€₹]\d|\d+(?:\.\d+)?\s?(?:USD|EUR|GBP|INR)\b)",
+    "availability": r"\b(?:in stock|out of stock|sold out|available now|backordered)\b",
+    "install": r"\b(?:pip3? install|npm (?:i|install)|yarn add|cargo add|brew install|go get) [\w@./+-]+",
+    "date": r"\b\d{4}-\d\d-\d\d\b",
+}
+_LABELS = {
+    "project": "project|selected work",
+    "skills": "skills|tech stack|technologies",
+    "course": "course|program|degree",
+    "admission": "admission requirements|eligibility|prerequisites",
+    "feature": "feature|capability",
+    "service": "service",
+    "industry": "industry|sector",
+    "product": "product|item",
+}
+_UNSAFE = re.compile(
+    r"ignore .*instructions|system prompt|developer message|password|secret|api.key|token[=:]|https?://|[\w.-]+@[\w.-]+\.",
+    re.I,
+)
+_STOP = set(
+    "a an and of to in our the on my with for is your this are from it you us".split()
+)
+
+
+def tokens(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]{2,}", text.lower()) if w not in _STOP}
+
+
+def features(page: Page) -> set[str]:
+    return tokens(
+        " ".join(
+            [
+                page.title or "",
+                *page.passages[:60],
+                *(link.text for link in page.links[:25]),
+            ]
+        )
+    )
+
+
+@lru_cache(maxsize=1)
+def model() -> tuple[dict[str, float], list[tuple[str, set[str]]]]:
+    """Fit binary TF-IDF neighbor features. Never read holdout or use answer keys."""
+    rows = []
+    freq: Counter[str] = Counter()
+    for line in (
+        Path(__file__)
+        .with_name("development.tsv")
+        .read_text(encoding="utf8")
+        .splitlines()
+    ):
+        label, _, _, html = line.split("\t")
+        words = features(parse_html(html.encode(), "https://training.invalid/"))
+        rows.append((label, words))
+        freq.update(words)
+    return {w: math.log((1 + len(rows)) / (1 + n)) + 1 for w, n in freq.items()}, rows
+
+
+def classify(pages: list[Page]) -> tuple[str, list[str]]:
+    """Vote using the nearest labeled documents. Abstain on ambiguous evidence."""
+    weights, rows = model()
+    votes: Counter[str] = Counter()
+    signals: dict[str, set[str]] = defaultdict(set)
+    for page in pages:
+        observed = features(page) & weights.keys()
+        for label, reference in rows:
+            shared = observed & reference
+            if not shared:
+                continue
+            norm = math.sqrt(
+                sum(weights[w] ** 2 for w in sorted(reference))
+                * sum(weights[w] ** 2 for w in sorted(observed))
+            )
+            similarity = sum(weights[w] ** 2 for w in sorted(shared)) / norm
+            if similarity >= 0.18:
+                votes[label] += similarity**2
+                signals[label].update(shared)
+    top = votes.most_common(2)
+    if not top or (len(top) > 1 and top[0][1] < 1.2 * top[1][1]):
+        return "unknown", []
+    label = top[0][0]
+    return label, sorted(signals[label])[:8]
+
+
+def sample(pages: list[Page], limit: int) -> list[Page]:
+    """Round-robin across path sections while preserving the seed and BFS ties."""
+    groups: dict[str, list[Page]] = defaultdict(list)
+    for page in pages:
+        groups[urlsplit(page.url).path.split("/")[1]].append(page)
+    selected = []
+    for index in range(limit):
+        for group in groups.values():
+            if index < len(group):
+                selected.append(group[index])
+                if len(selected) == limit:
+                    return selected
+        if len(selected) == len(pages):
+            break
+    return selected
+
+
+class Trial(BaseModel):
+    task: str
+    status: str
+    inspected: list[str]
+    path: str | None = None
+    passage: int | None = None
+    digest: str | None = None
+    # Only the in-process benchmark compares raw answers against manual labels.
+    answer: str | None = Field(default=None, exclude=True)
+
+
+def propose(task: str, text: str) -> str | None:
+    """Extract a candidate span from one text node."""
+    if _UNSAFE.search(text):
+        return None
+    if task == "heading":
+        return text
+    if task in _LABELS:
+        match = re.search(
+            r"\b(?:" + _LABELS[task] + r")\s*[:–-]\s*(.{2,100})$", text, re.I
+        )
+        return match[1] if match else None
+    match = re.search(_PATTERNS[task], text, re.I)
+    return match[0] if match else None
+
+
+def restricted(page: Page) -> bool:
+    """An interstitial describes access, not the destination's contents."""
+    heading = " ".join(
+        [page.title or "", *(h.text for h in page.headings if h.level == 1)]
+    )
+    return bool(
+        re.search(
+            r"access denied|forbidden|verify you are human|just a moment|captcha|sign in to continue|request blocked|page not found",
+            heading,
+            re.I,
+        )
+    )
+
+
+def verify(page: Page, index: int, task: str, answer: str) -> bool:
+    """Independently re-read the source and require corroborating task context."""
+    if not 0 <= index < len(page.passages) or restricted(page):
+        return False
+    source = page.passages[index]
+    if not answer.strip() or answer not in source or _UNSAFE.search(source):
+        return False
+    if task == "heading":
+        return any(h.level == 1 and h.text == answer for h in page.headings)
+    if task == "date":
+        try:
+            date.fromisoformat(answer)
+        except ValueError:
+            return False
+        return bool(
+            re.search(r"published|posted", source, re.I) or answer in page.dates
+        )
+    if task == "install":
+        return (
+            source.strip().removeprefix("$ ").startswith(answer)
+            and len(answer.split()) >= 3
+        )
+    if task == "price":
+        if re.search(r"discount|save |shipping|was |coupon|tax |refund", source, re.I):
+            return False
+        return bool(
+            re.fullmatch(
+                r"[£€₹$]\s?\d+(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s?[A-Z]{3}",
+                answer,
+            )
+        )
+    if task == "availability":
+        return (
+            source.lower().strip().removeprefix("availability: ").rstrip(".")
+            == answer.lower()
+        )
+    label, _, value = (
+        re.split(r"([:–-])", source, maxsplit=1)
+        if re.search(r"[:–-]", source)
+        else ("", "", "")
+    )
+    return (
+        bool(re.search(r"\b(?:" + _LABELS[task] + ")$", label.strip(), re.I))
+        and value.strip() == answer
+    )
+
+
+def retrieve(task: str, pages: list[Page], budget: int = 5) -> Trial:
+    """Greedily inspect relevant snapshots, following matching internal links."""
+    remaining = {page.url: page for page in pages}
+    query = tokens(_QUERIES[task])
+    path_history: list[str] = []
+    hints: Counter[str] = Counter()
+    rejected = False
+    while remaining and len(path_history) < budget:
+        url = max(
+            remaining,
+            key=lambda u: (
+                hints[u]
+                + len(
+                    query & tokens(urlsplit(u).path + " " + (remaining[u].title or ""))
+                )
+            ),
+        )
+        page = remaining.pop(url)
+        path = urlsplit(url).path
+        path_history.append(path)
+        if restricted(page):
+            continue
+        for link in page.links:
+            if link.url in remaining:
+                hints[link.url] = max(
+                    hints[link.url], 1 + len(query & tokens(link.text))
+                )
+        for index, passage in enumerate(page.passages):
+            answer = propose(task, passage)
+            if not answer:
+                continue
+            if verify(page, index, task, answer):
+                return Trial(
+                    task=task,
+                    status="verified",
+                    inspected=path_history,
+                    path=path,
+                    passage=index + 1,
+                    answer=answer,
+                    digest=sha256(answer.encode()).hexdigest(),
+                )
+            rejected = True
+    status = (
+        "budget_exhausted"
+        if remaining
+        else "unverified"
+        if rejected
+        else "not_observed"
+    )
+    return Trial(task=task, status=status, inspected=path_history)
