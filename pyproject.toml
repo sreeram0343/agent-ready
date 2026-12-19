@@ -21,6 +21,9 @@ dependencies = [
     "pydantic-settings>=2.7,<3.0",
 ]
 
+[project.scripts]
+agentready = "agentready.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8,<10",

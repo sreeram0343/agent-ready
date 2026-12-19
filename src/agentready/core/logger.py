@@ -2,11 +2,12 @@
 
 import logging
 import sys
+from typing import TextIO
 
 from agentready.core.config import get_settings
 
 
-def configure_logging() -> None:
+def configure_logging(*, stream: TextIO | None = None) -> None:
     """Configure application logging at startup."""
 
     settings = get_settings()
@@ -21,12 +22,12 @@ def configure_logging() -> None:
     # Include timestamp, severity, module name and message.
     log_format = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
 
-    # Send logs to stdout for terminal and container monitoring.
+    # CLI callers can reserve stdout for machine-readable results.
     logging.basicConfig(
         level=log_level,
         format=log_format,
         datefmt="%Y-%m-%d %H:%M:%S",
-        stream=sys.stdout,
+        stream=stream if stream is not None else sys.stdout,
     )
 
 

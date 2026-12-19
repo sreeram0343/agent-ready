@@ -10,3 +10,32 @@ From the repository root in PowerShell, create the environment once and run the 
 python -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
+
+## Website discovery
+
+Run these PowerShell commands from the repository root. Use a public website
+you have permission to crawl. Supply its final origin, including HTTPS where
+applicable. Cross-origin redirects are blocked, including changes of scheme.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+$url = Read-Host "Approved public website URL"
+.\.venv\Scripts\agentready.exe $url --max-pages 5 --concurrency 2
+.\.venv\Scripts\python.exe -m agentready $url --max-pages 5 --json
+```
+
+The crawler reads robots.txt before requesting static HTML. Only 404 or 410
+means no policy. Other errors stop the scan. It follows links breadth-first
+without submitting forms or running JavaScript. The page limit counts attempts,
+including failed pages. Robots and redirect requests have separate limits.
+See `.env.example` for timeouts, response sizes and defaults.
+
+JSON includes page details, failures and totals. Query strings are removed from
+reported URLs and JSON-LD is summarized by count. Use public content only,
+avoid credential-bearing URLs and review extracted text before sharing it.
+Exit codes are 0 for at least one successful page, 1 for no successful pages
+and 2 for input or setup errors. Check the failure list even after exit 0.
+
+Run the offline suite and code checks with
+`.\.venv\Scripts\python.exe -m pytest -q`, `.\.venv\Scripts\ruff.exe check .`
+and `.\.venv\Scripts\ruff.exe format --check .`.
