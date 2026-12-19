@@ -1,0 +1,130 @@
+"""Exercise scans through ASGI, mocked websites and a real temporary schema."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from secrets import token_hex
+from typing import TYPE_CHECKING
+from uuid import uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
+
+from agentready import storage
+from agentready.api import create_app
+from agentready.core.config import Settings
+
+if TYPE_CHECKING:
+    from conftest import Site
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(
+        _env_file=None,
+        database_url=SecretStr(f"sqlite:///{tmp_path / 'api.db'}"),
+        api_token=SecretStr(token_hex(32)),
+        approved_origins="https://site.example",
+        max_pages=2,
+    )
+
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@asynccontextmanager
+async def connect(settings: Settings) -> AsyncIterator[AsyncClient]:
+    app = create_app(settings)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as session,
+    ):
+        yield session
+
+
+@pytest.fixture
+async def client(settings: Settings) -> AsyncIterator[AsyncClient]:
+    engine = storage.database(settings)
+    storage.metadata.create_all(engine)
+    engine.dispose()
+    async with connect(settings) as session:
+        session.headers["Authorization"] = (
+            "Bearer " + settings.api_token.get_secret_value()
+        )
+        yield session
+
+
+async def test_lifecycle(client: AsyncClient, site: "Site") -> None:
+    site.routes.update(
+        {
+            "/": '<a href="/help?q=private-marker">Go</a><title>private-marker</title>',
+            "/help": 503,
+        }
+    )
+    response = await client.post("/scans", json={"url": "https://SITE.example:443"})
+    assert response.status_code == 201
+    data = response.json()
+    assert data["report"]["failed"] == 1
+    assert data["report"]["pages"][0]["score"]["findings"]
+    assert "private-marker" not in response.text
+    assert (await client.get("/scans/" + data["id"])).json() == data
+    assert (await client.get("/scans")).json() == [
+        {k: v for k, v in data.items() if k != "report"}
+    ]
+    assert (await client.get("/scans?offset=1")).json() == []
+    assert (await client.get("/scans/" + str(uuid4()))).status_code == 404
+    assert (await client.get("/scans?limit=101")).status_code == 422
+
+
+async def test_auth(client: AsyncClient) -> None:
+    client.headers.clear()
+    assert (await client.get("/health/live")).status_code == 200
+    assert (await client.get("/health/ready")).status_code == 200
+    assert (await client.get("/scans")).status_code == 401
+    assert (
+        await client.post("/scans", json={"url": "https://site.example"})
+    ).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "url,status",
+    [
+        ("https://other.example", 403),
+        ("https://site.example/?q=private-marker", 422),
+        ("https://site.example/path", 422),
+        ("invalid", 422),
+    ],
+)
+async def test_reject_before_network(
+    client: AsyncClient, site: "Site", url: str, status: int
+) -> None:
+    response = await client.post("/scans", json={"url": url})
+    assert response.status_code == status
+    assert "private-marker" not in response.text
+    assert not site.calls
+
+
+async def test_budget_and_robots(client: AsyncClient, site: "Site") -> None:
+    site.routes["/robots.txt"] = 503
+    payload = {"url": "https://site.example"}
+    assert (
+        await client.post("/scans", json={**payload, "max_pages": 3})
+    ).status_code == 422
+    assert (await client.post("/scans", json=payload)).status_code == 502
+    assert (await client.get("/scans")).json() == []
+
+
+async def test_readiness(settings: Settings) -> None:
+    async with connect(settings) as session:
+        assert (await session.get("/health/ready")).status_code == 503
+        assert (await session.get("/health/live")).status_code == 200
+    with pytest.raises(ValueError, match="API_TOKEN"):
+        create_app(settings.model_copy(update={"api_token": None}))

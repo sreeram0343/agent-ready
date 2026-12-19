@@ -17,6 +17,8 @@ class Settings(BaseSettings):
 
     debug: bool = False
     database_url: SecretStr | None = None
+    api_token: SecretStr | None = None
+    approved_origins: str = ""
 
     # Maximum number of pages per website scan
     max_pages: int = Field(default=10, ge=1, le=100)
