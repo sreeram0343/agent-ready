@@ -60,3 +60,13 @@ def test_empty() -> None:
 
 def test_declared_encoding() -> None:
     assert parse_html(b"<title>caf\xe9</title>", URL, "latin-1").title == "café"
+
+
+@pytest.mark.parametrize("charset", ["windows-1252", "cp1252"])
+def test_charset_aliases(charset: str) -> None:
+    assert parse_html(b"<title>\x80</title>", URL, charset).title == "€"
+
+
+def test_unknown_charset_falls_back_to_markup() -> None:
+    body = '<meta charset="utf-8"><title>café</title>'.encode()
+    assert parse_html(body, URL, "unknown-charset").title == "café"

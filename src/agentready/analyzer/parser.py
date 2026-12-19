@@ -82,7 +82,15 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
     """Recover imperfect HTML with lxml and resolve links against the first base."""
     url = validate_url(url)
     try:
-        soup = BeautifulSoup(body, "lxml", from_encoding=charset)
+        # libxml2 builds differ in which HTTP charset aliases they recognize.
+        # Decode explicit text encodings with Python and let lxml detect the rest.
+        markup: bytes | str = body
+        if charset:
+            try:
+                markup = body.decode(charset, errors="replace")
+            except LookupError:
+                pass
+        soup = BeautifulSoup(markup, "lxml")
     except (ParserRejectedMarkup, ValueError, LookupError, RecursionError):
         raise HTMLParsingError("Unable to parse HTML.") from None
 
