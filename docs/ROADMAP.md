@@ -14,8 +14,10 @@ the corresponding need appears.
 
 - [x] Build an HTTPX fetcher with request deadlines, size limits and typed errors.
       Check resolved destinations at connection time and on every redirect.
-- [ ] Parse HTML fixtures, extract links and metadata and bound the crawl by
-      origin, robots rules, page budget and concurrency.
+- [x] Extract typed page metadata, navigation, forms, images, landmarks and
+      JSON-LD from HTML, including malformed fixtures.
+- [ ] Bound breadth-first crawling by origin, robots rules, page budget and concurrency.
+- [ ] Provide a discovery CLI with human-readable and JSON reports.
 - [ ] Score discoverability and semantic structure with evidence for each finding.
 
 ## 3. Agent interaction and evaluation

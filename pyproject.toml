@@ -13,7 +13,10 @@ requires-python = ">=3.11"
 
 # Runtime dependencies.
 dependencies = [
+    "beautifulsoup4>=4.13,<5",
     "httpx>=0.28.1,<0.29",
+    "lxml>=5.3,<7",
+    "pydantic>=2.7,<3",
     "pydantic-settings>=2.7,<3.0",
 ]
 
