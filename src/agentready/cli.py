@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from agentready.analyzer.crawler import CrawlReport, crawl
 from agentready.analyzer.fetcher import Fetcher
+from agentready.analyzer.scoring import score_page
 from agentready.core.config import Settings, get_settings
 from agentready.core.exceptions import AgentReadyError
 from agentready.core.logger import configure_logging
@@ -40,6 +41,9 @@ def _report(result: CrawlReport) -> dict[str, Any]:
     data = result.model_dump(exclude={"pages": {"__all__": {"structured_data"}}})
     for item, page in zip(data["pages"], result.pages, strict=True):
         item["structured_data_count"] = len(page.structured_data)
+        item["score"] = score_page(page).model_dump()
+    scores = [item["score"]["overall"] for item in data["pages"]]
+    data["site_score"] = round(sum(scores) / len(scores), 2) if scores else None
     return _safe(data)
 
 
@@ -47,6 +51,15 @@ def _display(data: dict[str, Any]) -> None:
     """Summarize each page and retain the detailed evidence in JSON mode."""
     for page in data["pages"]:
         print(page["url"])
+        score = page["score"]
+        print(
+            f"  Score {score['overall']}/100  Discoverability {score['discoverability']}  Semantics {score['semantics']}"
+        )
+        for finding in score["findings"]:
+            if not finding["passed"]:
+                print(
+                    f"  {finding['rule']} ({finding['evidence']}) {finding['recommendation']}"
+                )
         print("  Title", page["title"] or "(missing)")
         print("  Description", page["description"] or "(missing)")
         print("  Language", page["language"] or "(unknown)")
@@ -66,6 +79,8 @@ def _display(data: dict[str, Any]) -> None:
             " JSON-LD blocks",
             page["structured_data_count"],
         )
+    if data["site_score"] is not None:
+        print("Site score", data["site_score"])
     for failure in data["failures"]:
         print("Failed", failure["url"], failure["reason"], failure["status"] or "")
     print(

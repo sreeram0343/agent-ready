@@ -39,3 +39,13 @@ and 2 for input or setup errors. Check the failure list even after exit 0.
 Run the offline suite and code checks with
 `.\.venv\Scripts\python.exe -m pytest -q`, `.\.venv\Scripts\ruff.exe check .`
 and `.\.venv\Scripts\ruff.exe format --check .`.
+
+## Interpreting scores
+
+Both scan formats include version 1.0 page scores. Discoverability checks title,
+description, canonical URL and at least one text link. Semantics checks language,
+a single main landmark and one nonempty H1. It also checks heading jumps and
+missing alt attributes when those checks apply. Each category is the percentage
+of applicable checks passed. The two categories contribute equally. The site
+score averages successfully parsed pages and is null for an empty scan.
+These heuristics measure static signals. Measure task completion separately.

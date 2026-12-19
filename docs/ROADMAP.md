@@ -21,7 +21,7 @@ the corresponding need appears.
 
 ## 3. Agent interaction and evaluation
 
-- [ ] Score discoverability and semantic structure with evidence for each finding.
+- [x] Score discoverability and semantic structure with evidence for each finding.
 - [ ] Run reproducible navigation tasks in isolated Playwright sessions.
 - [ ] Measure task completion and classify failures against a labeled fixture set.
 - [ ] Add an LLM provider interface with an offline fake and evaluate suggestions
