@@ -72,3 +72,22 @@ including intentional failures. The seven-case regression suite expects two
 successes and five distinct failures. Exit 0 means all labels agree, 1 means
 a mismatch and 2 indicates a setup or input problem. This small suite does
 not estimate performance across public websites.
+
+## Comparing suggestions offline
+
+Run `python -m agentready.evaluation --suggestions --json` to compare fix
+selection on the same snapshots, in fixture order. Omit `--json` for text.
+The deterministic baseline lists every failed check in rubric order. The
+offline fake selects up to three fixes, prioritizing links and headings.
+An async `LLMProvider` adapter receives sorted rule IDs and observations only.
+It returns a JSON list of IDs. The evaluator rejects duplicates and unsupported
+IDs and uses the rubric's action text. A timeout or malformed reply retains
+the baseline and records a provider error.
+
+Precision is accepted selections divided by proposals. Recall is accepted
+selections divided by failed checks. First-choice agreement compares the
+first accepted fix to the baseline's first fix on pages with failures.
+Undefined rates are null. This evaluates selection and ordering, without
+assessing generated prose or calling a hosted model. The default fixtures
+yield 11 accepted proposals out of 11, covering 11 of 17 failed checks
+with first-choice agreement on one of four pages.

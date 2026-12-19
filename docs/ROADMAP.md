@@ -24,7 +24,7 @@ the corresponding need appears.
 - [x] Score discoverability and semantic structure with evidence for each finding.
 - [x] Run reproducible navigation tasks in isolated Playwright sessions.
 - [x] Measure task completion and classify failures against a labeled fixture set.
-- [ ] Add an LLM provider interface with an offline fake and evaluate suggestions
+- [x] Add an LLM provider interface with an offline fake and evaluate suggestions
       against the deterministic baseline. Consider LangGraph for branching tasks
       and Qdrant for retrieval only if evaluation shows a benefit.
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from agentready.core.exceptions import AnalysisError
 from agentready.evaluation.benchmark import DEFAULT_SUITE, Suite, evaluate
+from agentready.evaluation.suggestions import OfflineFake, evaluate_suggestions
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -14,9 +15,31 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", type=Path, default=DEFAULT_SUITE)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--suggestions",
+        action="store_true",
+        help="Compare offline fix selection instead of running navigation",
+    )
     args = parser.parse_args(argv)
     try:
         suite = Suite.model_validate_json(args.suite.read_bytes())
+        if args.suggestions:
+            comparison = asyncio.run(evaluate_suggestions(suite.pages, OfflineFake()))
+            if args.json:
+                print(comparison.model_dump_json(indent=2))
+            else:
+                for index, page in enumerate(comparison.pages, 1):
+                    print(
+                        "Snapshot",
+                        index,
+                        "baseline",
+                        ", ".join(page.baseline) or "(none)",
+                    )
+                    for fix in page.suggestions:
+                        print(" ", fix.rule, fix.action)
+                for name, value in comparison.model_dump(exclude={"pages"}).items():
+                    print(name, value if value is not None else "n/a")
+            return 1 if comparison.provider_errors else 0
         report = asyncio.run(evaluate(suite))
     except (OSError, ValueError):
         print("Unreadable or invalid evaluation suite.", file=sys.stderr)
