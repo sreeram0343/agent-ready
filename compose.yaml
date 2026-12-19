@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: agentready
+      POSTGRES_USER: agentready
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "agentready", "-d", "agentready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  api:
+    image: agentready-api:${RELEASE:-local}
+    build: .
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://agentready:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db/agentready
+      API_TOKEN: ${API_TOKEN:?Set API_TOKEN}
+      APPROVED_ORIGINS: ${APPROVED_ORIGINS:-}
+      MAX_PAGES: ${MAX_PAGES:-10}
+      MAX_CONCURRENCY: ${MAX_CONCURRENCY:-5}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+  web:
+    image: agentready-web:${RELEASE:-local}
+    build: ./web
+    environment:
+      API_BASE_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+volumes:
+  database:

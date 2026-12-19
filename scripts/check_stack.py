@@ -1,0 +1,94 @@
+"""Smoke-test built images in a disposable Compose project, including rollback."""
+
+import json
+import os
+import secrets
+import subprocess
+from pathlib import Path
+
+import httpx
+
+
+def verify() -> None:
+    """Never use a developer's database, token or approved website list."""
+    project = "agentready-check-" + secrets.token_hex(6)
+    token = secrets.token_hex(32)
+    env = dict(os.environ)
+    env.update(
+        API_TOKEN=token,
+        POSTGRES_PASSWORD=secrets.token_hex(24),
+        APPROVED_ORIGINS="",
+        WEB_PORT="0",
+        API_PORT="0",
+        RELEASE=os.getenv("RELEASE", "local"),
+    )
+
+    def compose(*args: str, body: str | None = None) -> str:
+        return subprocess.run(
+            ["docker", "compose", "-p", project, *args],
+            env=env,
+            input=body,
+            text=True,
+            stdout=subprocess.PIPE,
+            check=True,
+        ).stdout.strip()
+
+    try:
+        compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "120")
+        api = "http://" + compose("port", "api", "8000")
+        web = "http://" + compose("port", "web", "3000")
+        headers = {"Authorization": "Bearer " + token}
+        with httpx.Client(timeout=15, trust_env=False) as client:
+            assert client.get(api + "/health/live").status_code == 200
+            assert client.get(api + "/health/ready").status_code == 200
+            assert client.get(api + "/scans").status_code == 401
+            assert client.get(web).status_code == 200
+            assert client.get(web + "/api/scans", headers=headers).json() == []
+            assert (
+                client.post(
+                    web + "/api/scans",
+                    headers=headers,
+                    json={"url": "https://atlas.example"},
+                ).status_code
+                == 403
+            )
+            # Exercise the real database without contacting a third-party website.
+            example = json.loads(Path("web/app/demo.json").read_text(encoding="utf-8"))[
+                0
+            ]
+            key = compose(
+                "exec",
+                "-T",
+                "api",
+                "python",
+                "-c",
+                "import sys,json;from agentready.storage import Settings,database,save_scan;"
+                "print(save_scan(database(Settings()),'https://atlas.example/',json.load(sys.stdin)))",
+                body=json.dumps(example["report"]),
+            )
+            assert (
+                client.get(web + "/api/scans?id=" + key, headers=headers).json()[
+                    "score"
+                ]
+                == example["score"]
+            )
+            print("Health, proxy, authentication and persisted report passed")
+            # Rotate the credential, then roll back the service configuration.
+            for value, status in [(secrets.token_hex(32), 401), (token, 200)]:
+                env["API_TOKEN"] = value
+                compose("up", "-d", "--no-build", "--no-deps", "--wait", "api")
+                api = "http://" + compose("port", "api", "8000")
+                result = client.get(api + "/scans/" + key, headers=headers)
+                assert result.status_code == status
+            assert result.json()["id"] == key
+            logs = compose("logs", "api")
+            assert "route=/scans/{key} status=200" in logs
+            assert token not in logs
+            print("Configuration rollback, data retention and request logs passed")
+    finally:
+        # Only the random project and its newly created volume are removed.
+        compose("down", "--volumes")
+
+
+if __name__ == "__main__":
+    verify()

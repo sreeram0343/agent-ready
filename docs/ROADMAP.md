@@ -34,6 +34,7 @@ the corresponding need appears.
 - [x] Expose scans and reports through FastAPI. Add Redis when background jobs need it.
 - [x] Build the Next.js, TypeScript and Tailwind report view with evidence,
       prioritized fixes and comparisons across scans.
-- [ ] Automate checks with GitHub Actions, package with Docker and verify
-      deployment, health checks, observability and rollback.
+- [x] Package with Docker and verify local deployment, health checks,
+      request logs, configuration rollback and data retention.
+- [ ] Automate checks with GitHub Actions.
 - [ ] Publish a reproducible demo, evaluation results and architecture notes.
