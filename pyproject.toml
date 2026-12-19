@@ -13,13 +13,16 @@ requires-python = ">=3.11"
 
 # Runtime dependencies.
 dependencies = [
+    "alembic>=1.14,<2",
     "beautifulsoup4>=4.13,<5",
     "httpx>=0.28.1,<0.29",
     "lxml>=5.3,<7",
     "playwright>=1.56,<2",
     "protego>=0.5,<1",
+    "psycopg[binary]>=3.2,<4",
     "pydantic>=2.7,<3",
     "pydantic-settings>=2.7,<3.0",
+    "sqlalchemy>=2.0.36,<2.1",
 ]
 
 [project.scripts]

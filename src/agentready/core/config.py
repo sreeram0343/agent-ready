@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "testing", "production"] = "development"
 
     debug: bool = False
+    database_url: SecretStr | None = None
 
     # Maximum number of pages per website scan
     max_pages: int = Field(default=10, ge=1, le=100)

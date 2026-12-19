@@ -30,8 +30,8 @@ the corresponding need appears.
 
 ## 4. Delivery and operations
 
-- [ ] Expose scans and reports through FastAPI and persist history in PostgreSQL
-      with SQLAlchemy and Alembic. Add Redis when background jobs need it.
+- [x] Persist scan history in PostgreSQL with SQLAlchemy and Alembic.
+- [ ] Expose scans and reports through FastAPI. Add Redis when background jobs need it.
 - [ ] Build the Next.js, TypeScript and Tailwind report view with evidence,
       prioritized fixes and comparisons across scans.
 - [ ] Automate checks with GitHub Actions, package with Docker and verify
