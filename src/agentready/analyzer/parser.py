@@ -65,6 +65,7 @@ class Page(BaseModel):
     # Transient retrieval context must not leak into reports or stored snapshots.
     passages: list[str] = Field(default_factory=list, exclude=True)
     dates: list[str] = Field(default_factory=list, exclude=True)
+    advertised: list[str] = Field(default_factory=list, exclude=True)
     scripts: list[str] = Field(default_factory=list, exclude=True)
     scripted: bool = False
     static_chars: int | None = None
@@ -136,7 +137,8 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
             break
         if (
             type(node) is not NavigableString
-            or node.find_parent(["script", "style", "template", "noscript", "head"])
+            # lxml may place a malformed document's main landmark inside head.
+            or node.find_parent(["script", "style", "template", "noscript", "title"])
             or node.find_parent(hidden=True)
             or node.find_parent(attrs={"aria-hidden": "true"})
         ):
@@ -146,6 +148,15 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
             passages.append(value)
     return Page(
         passages=passages,
+        advertised=[
+            link
+            for node in soup.select("link[href],a[href]")
+            if set(node.get("rel", [])) & {"service-desc", "service-doc", "mcp", "api"}
+            or "openapi" in node["href"].lower()
+            or "/mcp" in node["href"].lower()
+            or "/api" in node["href"].lower()
+            if (link := _resolve(base, node["href"]))
+        ][:40],
         dates=[_text(tag) for tag in soup.select("time")],
         scripted=bool(scripts),
         scripts=[

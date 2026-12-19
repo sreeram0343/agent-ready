@@ -4,9 +4,11 @@ import math
 import re
 from collections import Counter, defaultdict
 from datetime import date
+from decimal import Decimal
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
+from time import perf_counter
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
@@ -144,6 +146,9 @@ def sample(pages: list[Page], limit: int) -> list[Page]:
 
 
 class Trial(BaseModel):
+    rejected: int = 0
+    elapsed_ms: float | None = None
+    comparison: str | None = None
     task: str
     status: str
     inspected: list[str]
@@ -236,7 +241,8 @@ def retrieve(task: str, pages: list[Page], budget: int = 5) -> Trial:
     query = tokens(_QUERIES[task])
     path_history: list[str] = []
     hints: Counter[str] = Counter()
-    rejected = False
+    started = perf_counter()
+    rejected = 0
     while remaining and len(path_history) < budget:
         url = max(
             remaining,
@@ -263,6 +269,8 @@ def retrieve(task: str, pages: list[Page], budget: int = 5) -> Trial:
                 continue
             if verify(page, index, task, answer):
                 return Trial(
+                    rejected=rejected,
+                    elapsed_ms=round((perf_counter() - started) * 1000, 3),
                     task=task,
                     status="verified",
                     inspected=path_history,
@@ -271,7 +279,7 @@ def retrieve(task: str, pages: list[Page], budget: int = 5) -> Trial:
                     answer=answer,
                     digest=sha256(answer.encode()).hexdigest(),
                 )
-            rejected = True
+            rejected += 1
     status = (
         "budget_exhausted"
         if remaining
@@ -279,4 +287,43 @@ def retrieve(task: str, pages: list[Page], budget: int = 5) -> Trial:
         if rejected
         else "not_observed"
     )
-    return Trial(task=task, status=status, inspected=path_history)
+    return Trial(
+        task=task,
+        status=status,
+        inspected=path_history,
+        rejected=rejected,
+        elapsed_ms=round((perf_counter() - started) * 1000, 3),
+    )
+
+
+def compare_prices(pages: list[Page]) -> Trial | None:
+    """Compare two observed same-currency amounts, never infer item equivalence."""
+    started = perf_counter()
+    seen: dict[str, tuple[Decimal, str, int]] = {}
+    inspected = []
+    for page in pages[:5]:
+        trial = retrieve("price", [page])
+        inspected.extend(trial.inspected)
+        if not trial.answer or not trial.path or not trial.passage:
+            continue
+        currency = re.sub(r"[\d.,\s]", "", trial.answer)
+        value = Decimal(re.sub(r"[^\d.]", "", trial.answer))
+        if currency in seen:
+            prior, path, number = seen[currency]
+            relation = (
+                "equal" if prior == value else "lower" if value < prior else "higher"
+            )
+            answer = f"{trial.path} passage {trial.passage} is {relation} vs {path} passage {number}"
+            return Trial(
+                task="compare_amounts",
+                status="verified",
+                path=trial.path,
+                passage=trial.passage,
+                inspected=inspected,
+                answer=answer,
+                comparison=answer,
+                digest=sha256(answer.encode()).hexdigest(),
+                elapsed_ms=round((perf_counter() - started) * 1000, 3),
+            )
+        seen[currency] = (value, trial.path, trial.passage)
+    return None

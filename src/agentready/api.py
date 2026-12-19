@@ -1,7 +1,7 @@
 """Single-operator API for bounded scans of explicitly approved origins."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from secrets import compare_digest
@@ -26,6 +26,7 @@ from agentready.core.config import Settings, get_settings
 from agentready.core.exceptions import AgentReadyError
 from agentready.core.limits import MAX_BODY, BodyLimit, Budget
 from agentready.core.logger import configure_logging, get_logger
+from agentready.evaluation.readiness import Evaluation, evaluate
 
 logger = get_logger(__name__)
 
@@ -61,21 +62,29 @@ class Report(BaseModel):
     stop_reason: str | None = None
     urls: list[Outcome] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    evaluation: Evaluation | None = None
+    retries: int = 0
+    crawl_ms: int = 0
 
 
 class Snapshot(Summary):
     report: Report
 
 
-def summarize(result: CrawlReport) -> Report:
+def summarize(
+    result: CrawlReport, progress: Callable[[str], None] | None = None
+) -> Report:
     """Persist paths and aggregate evidence only. Omit query strings and HTML."""
     pages = [
         PageResult(path=urlsplit(p.url).path, score=score_page(p)) for p in result.pages
     ]
-    total = sum(p.score.overall for p in pages)
+    evaluation = evaluate(result, progress)
     return Report(
         pages=pages,
-        site_score=round(total / len(pages), 2) if pages else None,
+        site_score=evaluation.score,
+        evaluation=evaluation,
+        retries=result.retries,
+        crawl_ms=result.elapsed_ms,
         attempted=result.attempted,
         failed=result.failed,
         blocked=result.blocked,
@@ -261,7 +270,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 async with (
                     Fetcher(config.model_copy(update={"max_pages": budget})) as client,
                 ):
-                    report = summarize(await crawl(url, client, timeout=90))
+                    report = await asyncio.to_thread(
+                        summarize, await crawl(url, client, timeout=90)
+                    )
             except TimeoutError:
                 raise HTTPException(504, "Scan timed out.") from None
             except AgentReadyError:

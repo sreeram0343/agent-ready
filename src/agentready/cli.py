@@ -16,6 +16,7 @@ from agentready.analyzer.scoring import score_page
 from agentready.core.config import Settings, get_settings
 from agentready.core.exceptions import AgentReadyError
 from agentready.core.logger import configure_logging
+from agentready.evaluation.readiness import evaluate
 
 
 async def _scan(url: str, settings: Settings) -> CrawlReport:
@@ -44,6 +45,10 @@ def _report(result: CrawlReport) -> dict[str, Any]:
         item["score"] = score_page(page).model_dump()
     scores = [item["score"]["overall"] for item in data["pages"]]
     data["site_score"] = round(sum(scores) / len(scores), 2) if scores else None
+    if result.urls:
+        evaluation = evaluate(result)
+        data["evaluation"] = evaluation.model_dump(mode="json")
+        data["site_score"] = evaluation.score
     return _safe(data)
 
 
@@ -81,6 +86,20 @@ def _display(data: dict[str, Any]) -> None:
         )
     if data["site_score"] is not None:
         print("Site score", data["site_score"])
+    if "evaluation" in data:
+        evaluation = data["evaluation"]
+        print(
+            "Classification",
+            evaluation["classification"],
+            "Coverage",
+            evaluation["coverage"],
+            "%",
+        )
+        if data["site_score"] is None:
+            print("Score withheld")
+        for trial in evaluation["trials"]:
+            print("Task", trial["task"], trial["status"], trial["path"] or "")
+        print("Limitations", ", ".join(evaluation["limitations"]) or "none observed")
     print("Crawl stopped:", data["stop_reason"])
     for warning in data["warnings"]:
         print("Warning:", warning)

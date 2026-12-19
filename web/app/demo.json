@@ -3,9 +3,9 @@
     "id": "after",
     "target": "https://atlas.example/",
     "created_at": "2026-12-18T10:00:00Z",
-    "score": 80.34,
+    "score": 80.0,
     "report": {
-      "site_score": 80.34,
+      "site_score": 80.0,
       "pages": [
         {
           "path": "/",
@@ -331,16 +331,175 @@
       "skipped": 0,
       "stop_reason": "frontier_exhausted",
       "urls": [],
-      "warnings": []
+      "warnings": [],
+      "evaluation": {
+        "version": "2.0",
+        "classification": "documentation",
+        "purpose": "Learn to use a tool",
+        "architecture": "static_html",
+        "signals": [
+          "documentation",
+          "install",
+          "installation",
+          "pip",
+          "reference"
+        ],
+        "sampled": [
+          "/",
+          "/guides",
+          "/reference",
+          "/pricing",
+          "/support"
+        ],
+        "checks": [
+          {
+            "category": "crawl_access",
+            "state": "PASS",
+            "evidence": "5/5 page attempts parsed",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "semantic_html",
+            "state": "PARTIAL",
+            "evidence": "4/5 pages with one main and one H1",
+            "paths": [
+              "/support"
+            ],
+            "fraction": 0.8
+          },
+          {
+            "category": "machine_readability",
+            "state": "PARTIAL",
+            "evidence": "2/5 pages with language and title",
+            "paths": [
+              "/reference",
+              "/pricing",
+              "/support"
+            ],
+            "fraction": 0.4
+          },
+          {
+            "category": "metadata_relevance",
+            "state": "PASS",
+            "evidence": "5/5 pages sharing a metadata term with body text",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "content_extraction",
+            "state": "PASS",
+            "evidence": "5/5 pages with extractable text",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "accessibility",
+            "state": "FAIL",
+            "evidence": "0/1 pages with alt attributes and labeled controls",
+            "paths": [
+              "/support"
+            ],
+            "fraction": 0.0
+          },
+          {
+            "category": "structured_data",
+            "state": "NOT_APPLICABLE",
+            "evidence": "pages with parseable nonempty JSON-LD objects or lists",
+            "paths": [],
+            "fraction": null
+          },
+          {
+            "category": "internal_navigation",
+            "state": "PASS",
+            "evidence": "4/4 pages with a named internal route",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "citation_readiness",
+            "state": "PASS",
+            "evidence": "5/5 pages with title, canonical and time for articles",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "static_availability",
+            "state": "NOT_APPLICABLE",
+            "evidence": "rendered pages with initial text",
+            "paths": [],
+            "fraction": null
+          },
+          {
+            "category": "browser_navigation",
+            "state": "UNKNOWN",
+            "evidence": "not_checked",
+            "paths": [],
+            "fraction": null
+          },
+          {
+            "category": "retrieval",
+            "state": "PASS",
+            "evidence": "1/1 verified tasks with known targets",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "api_advertisement",
+            "state": "NOT_APPLICABLE",
+            "evidence": "0 sampled pages with matching link paths, endpoints untested",
+            "paths": [],
+            "fraction": null
+          },
+          {
+            "category": "mcp_advertisement",
+            "state": "NOT_APPLICABLE",
+            "evidence": "0 sampled pages with matching link paths, endpoints untested",
+            "paths": [],
+            "fraction": null
+          },
+          {
+            "category": "llms.txt",
+            "state": "NOT_APPLICABLE",
+            "evidence": "not_checked",
+            "paths": [],
+            "fraction": null
+          }
+        ],
+        "trials": [
+          {
+            "rejected": 0,
+            "comparison": null,
+            "task": "install",
+            "status": "verified",
+            "inspected": [
+              "/",
+              "/guides"
+            ],
+            "path": "/guides",
+            "passage": 5,
+            "digest": "85ae4ad9b0a11c9d53b847058d418e5af08074bf222ba9e84a8843170e752550"
+          }
+        ],
+        "limitations": [],
+        "score": 80.0,
+        "coverage": 90.0,
+        "task_success": 100.0,
+        "rejected_candidates": 0,
+        "model_tokens": 0,
+        "provider_cost_usd": 0.0
+      },
+      "retries": 0,
+      "crawl_ms": 0
     }
   },
   {
     "id": "before",
     "target": "https://atlas.example/",
     "created_at": "2026-12-11T10:00:00Z",
-    "score": 56.0,
+    "score": 71.11,
     "report": {
-      "site_score": 56.0,
+      "site_score": 71.11,
       "pages": [
         {
           "path": "/",
@@ -708,7 +867,174 @@
       "skipped": 0,
       "stop_reason": "frontier_exhausted",
       "urls": [],
-      "warnings": []
+      "warnings": [],
+      "evaluation": {
+        "version": "2.0",
+        "classification": "documentation",
+        "purpose": "Learn to use a tool",
+        "architecture": "static_html",
+        "signals": [
+          "documentation",
+          "install",
+          "installation",
+          "pip",
+          "reference"
+        ],
+        "sampled": [
+          "/",
+          "/guides",
+          "/reference",
+          "/pricing",
+          "/support"
+        ],
+        "checks": [
+          {
+            "category": "crawl_access",
+            "state": "PASS",
+            "evidence": "5/5 page attempts parsed",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "semantic_html",
+            "state": "PARTIAL",
+            "evidence": "2/5 pages with one main and one H1",
+            "paths": [
+              "/reference",
+              "/pricing",
+              "/support"
+            ],
+            "fraction": 0.4
+          },
+          {
+            "category": "machine_readability",
+            "state": "FAIL",
+            "evidence": "0/5 pages with language and title",
+            "paths": [
+              "/",
+              "/guides",
+              "/reference",
+              "/pricing",
+              "/support"
+            ],
+            "fraction": 0.0
+          },
+          {
+            "category": "metadata_relevance",
+            "state": "PASS",
+            "evidence": "5/5 pages sharing a metadata term with body text",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "content_extraction",
+            "state": "PASS",
+            "evidence": "5/5 pages with extractable text",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "accessibility",
+            "state": "FAIL",
+            "evidence": "0/5 pages with alt attributes and labeled controls",
+            "paths": [
+              "/",
+              "/guides",
+              "/reference",
+              "/pricing",
+              "/support"
+            ],
+            "fraction": 0.0
+          },
+          {
+            "category": "structured_data",
+            "state": "NOT_APPLICABLE",
+            "evidence": "pages with parseable nonempty JSON-LD objects or lists",
+            "paths": [],
+            "fraction": null
+          },
+          {
+            "category": "internal_navigation",
+            "state": "PASS",
+            "evidence": "4/4 pages with a named internal route",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "citation_readiness",
+            "state": "PASS",
+            "evidence": "5/5 pages with title, canonical and time for articles",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "static_availability",
+            "state": "NOT_APPLICABLE",
+            "evidence": "rendered pages with initial text",
+            "paths": [],
+            "fraction": null
+          },
+          {
+            "category": "browser_navigation",
+            "state": "UNKNOWN",
+            "evidence": "not_checked",
+            "paths": [],
+            "fraction": null
+          },
+          {
+            "category": "retrieval",
+            "state": "PASS",
+            "evidence": "1/1 verified tasks with known targets",
+            "paths": [],
+            "fraction": 1.0
+          },
+          {
+            "category": "api_advertisement",
+            "state": "NOT_APPLICABLE",
+            "evidence": "0 sampled pages with matching link paths, endpoints untested",
+            "paths": [],
+            "fraction": null
+          },
+          {
+            "category": "mcp_advertisement",
+            "state": "NOT_APPLICABLE",
+            "evidence": "0 sampled pages with matching link paths, endpoints untested",
+            "paths": [],
+            "fraction": null
+          },
+          {
+            "category": "llms.txt",
+            "state": "NOT_APPLICABLE",
+            "evidence": "not_checked",
+            "paths": [],
+            "fraction": null
+          }
+        ],
+        "trials": [
+          {
+            "rejected": 0,
+            "comparison": null,
+            "task": "install",
+            "status": "verified",
+            "inspected": [
+              "/",
+              "/guides"
+            ],
+            "path": "/guides",
+            "passage": 5,
+            "digest": "85ae4ad9b0a11c9d53b847058d418e5af08074bf222ba9e84a8843170e752550"
+          }
+        ],
+        "limitations": [],
+        "score": 71.11,
+        "coverage": 90.0,
+        "task_success": 100.0,
+        "rejected_candidates": 0,
+        "model_tokens": 0,
+        "provider_cost_usd": 0.0
+      },
+      "retries": 0,
+      "crawl_ms": 0
     }
   }
 ]

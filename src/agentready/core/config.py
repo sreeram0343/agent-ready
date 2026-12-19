@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     max_concurrency: int = Field(default=5, ge=1, le=20)
     render_pages: int = Field(default=0, ge=0, le=10)
     sample_pages: int = Field(default=12, ge=1, le=50)
+    check_llms: bool = False
 
     # Load configuration from the .env file
     model_config = SettingsConfigDict(

@@ -60,6 +60,7 @@ the corresponding need appears.
 - [x] Configurable page budgets, breadth-first sitemap discovery and partial coverage reports.
 - [x] Add bounded rendering and representative sampling.
 - [x] Classify sites and verify read-only retrieval tasks against observed evidence.
+- [x] Score measured evidence separately from coverage and withhold sparse results.
 - [ ] Report adaptive scores, limitations, coverage and recommendations.
 - [ ] Evaluate labeled development and held-out cases and check the complete flow.
 - [x] Freeze 40 development and 20 held-out synthetic HTML cases with explicit labels.

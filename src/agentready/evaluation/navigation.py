@@ -6,12 +6,13 @@ from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from enum import StrEnum
 from pathlib import Path
-from urllib.parse import urldefrag
+from urllib.parse import urldefrag, urlsplit
 
 from playwright.async_api import Browser, Error, Route, async_playwright
 from playwright.async_api import TimeoutError as BrowserTimeout
 from pydantic import BaseModel, ConfigDict, Field
 
+from agentready.analyzer.parser import Page
 from agentready.core.exceptions import AnalysisError
 
 ORIGIN = "https://agentready.invalid"
@@ -45,6 +46,42 @@ class Run(BaseModel):
 
     outcome: Outcome
     clicks: int = 0
+
+
+async def check_snapshot_link(pages: list[Page], snapshots: dict[str, str]) -> str:
+    """Replay one observed internal link without visiting the live destination."""
+    destinations = {page.url: page for page in pages}
+    for page in pages:
+        start = urlsplit(page.url).path
+        if start not in snapshots or urlsplit(page.url).query:
+            continue
+        for link in page.links:
+            target = destinations.get(link.url)
+            path = urlsplit(link.url).path
+            if (
+                not target
+                or not link.text
+                or path == start
+                or path not in snapshots
+                or urlsplit(link.url).query
+            ):
+                continue
+            heading = next(
+                (h.text for h in target.headings if h.level == 1 and h.text), None
+            )
+            if not heading:
+                continue
+            try:
+                task = Task(
+                    start=start, links=[link.text], destination=path, heading=heading
+                )
+                async with browser_session(sandbox=True) as browser:
+                    return (
+                        await navigate(browser, task, snapshots, timeout=4)
+                    ).outcome.value
+            except (ValueError, AnalysisError):
+                return "browser_unavailable"
+    return "no_replayable_link"
 
 
 @asynccontextmanager

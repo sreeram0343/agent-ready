@@ -1,0 +1,337 @@
+"""Version 2 site evaluation. Unknown measurements never contribute points."""
+
+from collections.abc import Callable
+from time import perf_counter
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, Field
+
+from agentready.analyzer.crawler import CrawlReport
+from agentready.analyzer.parser import Page
+from agentready.evaluation.retrieval import (
+    PURPOSES,
+    Trial,
+    classify,
+    restricted,
+    retrieve,
+    sample,
+    tokens,
+)
+
+State = Literal["PASS", "FAIL", "PARTIAL", "UNKNOWN", "NOT_APPLICABLE"]
+
+
+class Measurement(BaseModel):
+    category: str
+    state: State
+    evidence: str
+    paths: list[str] = Field(default_factory=list)
+    fraction: float | None = None
+
+
+class Evaluation(BaseModel):
+    version: Literal["2.0"] = "2.0"
+    classification: str
+    purpose: str
+    architecture: str
+    signals: list[str]
+    sampled: list[str]
+    checks: list[Measurement]
+    trials: list[Trial]
+    limitations: list[str]
+    score: float | None
+    coverage: float
+    task_success: float | None
+    latency_ms: int | None = None
+    rejected_candidates: int = 0
+    model_tokens: int = 0
+    provider_cost_usd: float = 0
+
+
+def path(page: Page) -> str:
+    return urlsplit(page.url).path
+
+
+def evaluate(
+    result: CrawlReport, progress: Callable[[str], None] | None = None
+) -> Evaluation:
+    """Sample, classify, execute, verify and measure without sharing raw answers."""
+    start = perf_counter()
+    pages = sample(result.pages, result.sample_limit)
+    usable = [p for p in pages if not restricted(p) and p.passages]
+    kind, signals = classify(usable)
+    if kind == "commerce" and any(
+        tokens(" ".join(p.passages)) & {"seller", "sellers", "marketplace", "vendors"}
+        for p in usable
+    ):
+        kind = "marketplace"
+    purpose, plan = PURPOSES["commerce" if kind == "marketplace" else kind]
+    if progress:
+        progress("classified")
+    trials = []
+    measured = []
+    for task in plan if usable else ():
+        trial = retrieve(task, usable)
+        trials.append(trial)
+        # A miss counts only if a longer independent inspection establishes a target.
+        if trial.status == "verified":
+            measured.append(True)
+        elif (
+            trial.status == "budget_exhausted"
+            and retrieve(task, usable, len(usable)).status == "verified"
+        ):
+            measured.append(False)
+        if progress:
+            progress("task_checked")
+    if "price" in plan and len(usable) > 1:
+        from agentready.evaluation.retrieval import compare_prices
+
+        comparison = compare_prices(usable)
+        if comparison:
+            trials.append(comparison)
+            measured.append(True)
+            if progress:
+                progress("task_checked")
+    checks: list[Measurement] = []
+    limitations = list(result.warnings)
+    if result.stop_reason != "frontier_exhausted":
+        limitations.append(result.stop_reason)
+    if len(pages) < len(result.pages):
+        limitations.append("representative_sample")
+    if len(usable) < len(pages):
+        limitations.append("empty_or_restricted_pages")
+    if len(trials) > len(measured):
+        limitations.append("some_tasks_lack_verifiable_targets")
+    if result.failed:
+        limitations.append("inaccessible_pages")
+
+    def observe(
+        category: str,
+        ok: int,
+        total: int,
+        unit: str,
+        affected: list[str],
+        *,
+        applicable: bool = True,
+    ) -> None:
+        ratio = ok / total if total else None
+        state: State = (
+            ("UNKNOWN" if applicable else "NOT_APPLICABLE")
+            if ratio is None
+            else "PASS"
+            if ratio == 1
+            else "FAIL"
+            if ratio == 0
+            else "PARTIAL"
+        )
+        checks.append(
+            Measurement(
+                category=category,
+                state=state,
+                evidence=f"{ok}/{total} {unit}" if total else unit,
+                paths=affected[:20],
+                fraction=ratio,
+            )
+        )
+
+    def test(
+        category: str,
+        subset: list[Page],
+        predicate: Callable[[Page], bool],
+        unit: str,
+        optional: bool = False,
+    ) -> None:
+        misses = [path(p) for p in subset if not predicate(p)]
+        observe(
+            category,
+            len(subset) - len(misses),
+            len(subset),
+            unit,
+            misses,
+            applicable=not optional or bool(subset),
+        )
+
+    observe(
+        "crawl_access",
+        result.succeeded,
+        result.attempted,
+        "page attempts parsed",
+        [item.path for item in result.urls if item.outcome == "failed"],
+    )
+    test(
+        "semantic_html",
+        usable,
+        lambda p: (
+            p.semantic_elements.get("main") == 1
+            and sum(h.level == 1 and bool(h.text) for h in p.headings) == 1
+        ),
+        "pages with one main and one H1",
+    )
+    test(
+        "machine_readability",
+        usable,
+        lambda p: bool(p.language and p.title),
+        "pages with language and title",
+    )
+    test(
+        "metadata_relevance",
+        [p for p in usable if tokens(" ".join(p.passages))],
+        lambda p: bool(
+            tokens((p.title or "") + " " + (p.description or ""))
+            & tokens(" ".join(p.passages))
+        ),
+        "pages sharing a metadata term with body text",
+    )
+    test(
+        "content_extraction",
+        [p for p in pages if not restricted(p) and (p.passages or not p.scripted)],
+        lambda p: bool(p.passages),
+        "pages with extractable text",
+    )
+    test(
+        "accessibility",
+        [p for p in usable if p.images or p.control_count],
+        lambda p: not p.unnamed_controls and all(im.alt is not None for im in p.images),
+        "pages with alt attributes and labeled controls",
+        True,
+    )
+    test(
+        "structured_data",
+        [p for p in usable if p.jsonld_blocks],
+        lambda p: (
+            len(p.structured_data) == p.jsonld_blocks
+            and all(
+                isinstance(item, (dict, list)) and bool(item)
+                for item in p.structured_data
+            )
+        ),
+        "pages with parseable nonempty JSON-LD objects or lists",
+        True,
+    )
+    linked = [
+        p
+        for p in usable
+        if any(
+            urlsplit(link.url)[:2] == urlsplit(p.url)[:2] and link.url != p.url
+            for link in p.links
+        )
+    ]
+    test(
+        "internal_navigation",
+        linked,
+        lambda p: any(
+            link.text.strip()
+            and link.url != p.url
+            and urlsplit(link.url)[:2] == urlsplit(p.url)[:2]
+            for link in p.links
+        ),
+        "pages with a named internal route",
+        True,
+    )
+    test(
+        "citation_readiness",
+        usable
+        if kind in {"news", "blog", "documentation", "government", "education"}
+        else [],
+        lambda p: bool(
+            p.canonical_url and p.title and (kind not in {"news", "blog"} or p.dates)
+        ),
+        "pages with title, canonical and time for articles",
+        True,
+    )
+    rendered = [p for p in usable if p.static_chars is not None]
+    scripted = [p for p in pages if p.scripted]
+    dependent = [p for p in rendered if not p.static_chars and p.passages]
+    architecture = (
+        "client_rendered"
+        if dependent
+        else "hybrid"
+        if rendered
+        else "scripts_present"
+        if scripted
+        else "static_html"
+        if pages
+        else "unknown"
+    )
+    if len(scripted) > len(rendered):
+        limitations.append("javascript_not_fully_measured")
+    if rendered:
+        limitations.append("offline_script_replay")
+    observe(
+        "static_availability",
+        len(rendered) - len(dependent),
+        len(rendered),
+        "rendered pages with initial text",
+        [path(p) for p in dependent],
+        applicable=bool(scripted),
+    )
+    browser = result.browser_outcome
+    observe(
+        "browser_navigation",
+        int(browser == "success"),
+        int(
+            browser
+            in {
+                "success",
+                "missing_link",
+                "ambiguous_link",
+                "wrong_destination",
+                "missing_heading",
+            }
+        ),
+        browser,
+        [],
+        applicable=bool(linked),
+    )
+    observe(
+        "retrieval",
+        sum(measured),
+        len(measured),
+        "verified tasks with known targets",
+        [p for t in trials if t.status != "verified" for p in t.inspected],
+    )
+    # Optional conventions are observational, never a bonus for implementing them.
+    for name in ("api", "mcp"):
+        advertised = [
+            path(p)
+            for p in pages
+            if any((name in urlsplit(u).path.lower()) for u in p.advertised)
+        ]
+        checks.append(
+            Measurement(
+                category=name + "_advertisement",
+                state="NOT_APPLICABLE",
+                evidence=f"{len(advertised)} sampled pages with matching link paths, endpoints untested",
+                paths=advertised,
+            )
+        )
+    checks.append(
+        Measurement(category="llms.txt", state="NOT_APPLICABLE", evidence=result.llms)
+    )
+    if progress:
+        progress("verified")
+    eligible = [c for c in checks if c.state != "NOT_APPLICABLE"]
+    values = [c.fraction for c in eligible if c.fraction is not None]
+    enough = any(sum(map(len, p.passages)) >= 40 for p in usable) and len(values) >= 4
+    if not enough:
+        limitations.append("insufficient_evidence")
+    return Evaluation(
+        classification=kind,
+        purpose=purpose,
+        signals=signals,
+        architecture=architecture,
+        sampled=[path(p) for p in pages],
+        checks=checks,
+        trials=trials,
+        limitations=limitations,
+        score=round(100 * sum(values) / len(values), 2) if enough else None,
+        coverage=round(100 * len(values) / len(eligible), 2),
+        task_success=round(
+            100 * sum(t.status == "verified" for t in trials) / len(trials), 2
+        )
+        if trials
+        else None,
+        latency_ms=round((perf_counter() - start) * 1000),
+        rejected_candidates=sum(t.rejected for t in trials),
+    )

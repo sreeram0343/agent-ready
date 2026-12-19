@@ -51,7 +51,13 @@ async def test_live_events(client: httpx.AsyncClient, site: "Site") -> None:
     assert [event["stage"] for event in events] == [
         "checking_policy",
         "policy_checked",
-    ] + ["downloaded", "parsed"] * 3 + ["scoring", "complete"]
+    ] + ["downloaded", "parsed"] * 3 + [
+        "scoring",
+        "classified",
+        "task_checked",
+        "verified",
+        "complete",
+    ]
     report = events[-1]["scan"]["report"]
     assert report["attempted"] == 3 and report["pages"][0]["score"]["findings"]
     assert site.calls == ["/robots.txt", "/", "/sitemap.xml", "/go", "/next"]

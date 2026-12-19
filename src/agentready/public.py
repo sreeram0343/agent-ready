@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from agentready.analyzer.crawler import CrawlReport, crawl
+from agentready.analyzer.crawler import CrawlReport, Outcome, crawl
 from agentready.analyzer.fetcher import Fetcher
 from agentready.analyzer.validator import validate_url
 from agentready.api import summarize
@@ -179,18 +179,37 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
                 try:
                     async with Fetcher(limits) as client:
                         emit("checking_policy")
-                        result = await crawl(url, client, progress=emit, timeout=30)
-                        if not result.pages:
-                            emit(
-                                "error",
-                                message=_empty_message(result),
-                                report=summarize(result).model_dump(mode="json"),
+                        try:
+                            result = await crawl(url, client, progress=emit, timeout=30)
+                        except AgentReadyError:
+                            result = CrawlReport(
+                                stop_reason="policy_unavailable",
+                                blocked=1,
+                                urls=[
+                                    Outcome(
+                                        path=urlsplit(url).path,
+                                        reason="policy_unavailable",
+                                    )
+                                ],
                             )
-                            return
+
+                        def progress(stage: str) -> None:
+                            # Evaluation runs on a worker thread. Only the loop owns the queue.
+                            loop.call_soon_threadsafe(emit, stage)
+
+                        loop = asyncio.get_running_loop()
                         emit("scoring")
-                        report = summarize(result)
+                        report = await asyncio.to_thread(summarize, result, progress)
+                        details = {}
+                        if not result.pages:
+                            details["message"] = (
+                                "Unable to verify access under the website's robots policy."
+                                if result.stop_reason == "policy_unavailable"
+                                else _empty_message(result)
+                            )
                         emit(
-                            "complete",
+                            "complete" if result.pages else "error",
+                            **details,
                             scan={
                                 "id": str(uuid4()),
                                 "created_at": datetime.now(UTC).isoformat(),

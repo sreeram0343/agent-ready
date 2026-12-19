@@ -55,6 +55,10 @@ class CrawlReport(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     stop_reason: str = "frontier_exhausted"
     retries: int = 0
+    llms: str = "not_checked"
+    browser_outcome: str = "not_checked"
+    elapsed_ms: int = 0
+    sample_limit: int = Field(default=12, exclude=True)
 
     @computed_field
     @property
@@ -88,7 +92,7 @@ async def crawl(
     seed = str(httpx.URL(validate_url(start)))
     origin = urlsplit(seed)[:2]
     settings = fetcher.settings
-    report = CrawlReport()
+    report = CrawlReport(sample_limit=settings.sample_pages)
 
     async def same_origin(url: str) -> bool:
         return urlsplit(url)[:2] == origin
@@ -96,7 +100,8 @@ async def crawl(
     root = f"{origin[0]}://{origin[1]}/"
     robots_url = root + "robots.txt"
     clock = asyncio.get_running_loop().time
-    deadline = None if timeout is None else clock() + timeout
+    started = clock()
+    deadline = None if timeout is None else started + timeout
     try:
         robots = await fetcher.fetch(robots_url, robots=True, allowed=same_origin)
         text = robots.body.decode("utf-8-sig", errors="replace")
@@ -179,6 +184,7 @@ async def crawl(
 
     # The cache belongs to this crawl only. Never reuse script bytes across scans.
     assets: dict[str, bytes] = {}
+    snapshots: dict[str, str] = {}
     render_budget = settings.render_pages
 
     async def render(doc: Document, page: Page) -> Page:
@@ -241,6 +247,12 @@ async def crawl(
             if progress:
                 progress("downloaded")
             parsed = await asyncio.to_thread(parse_html, doc.body, doc.url, doc.charset)
+            if (
+                settings.render_pages
+                and len(snapshots) < 10
+                and not urlsplit(doc.url).query
+            ):
+                snapshots[urlsplit(doc.url).path] = doc.body.decode("utf8", "replace")
             parsed = await render(doc, parsed)
             if progress:
                 progress("parsed")
@@ -353,9 +365,36 @@ async def crawl(
     try:
         async with asyncio.timeout_at(deadline):
             await traverse()
+            if report.pages and report.stop_reason in {
+                "frontier_exhausted",
+                "page_limit",
+            }:
+                if settings.check_llms:
+                    try:
+                        guide = await fetcher.fetch(
+                            root + "llms.txt", robots=True, allowed=permitted_path
+                        )
+                        report.llms = (
+                            "markdown_heading"
+                            if guide.body.lstrip().startswith(b"# ")
+                            else "unrecognized"
+                        )
+                    except WebsiteFetchError as exc:
+                        report.llms = (
+                            "absent" if exc.status_code in {404, 410} else "unavailable"
+                        )
+                        if exc.rate_limited:
+                            report.stop_reason = "rate_limited"
+                if snapshots:
+                    from agentready.evaluation.navigation import check_snapshot_link
+
+                    report.browser_outcome = await check_snapshot_link(
+                        report.pages, snapshots
+                    )
     except TimeoutError:
         report.stop_reason = "deadline"
     report.urls = list(candidates.values())
+    report.elapsed_ms = round((clock() - started) * 1000)
     for item in report.urls:
         if item.outcome == "skipped" and item.reason is None:
             item.reason = report.stop_reason
