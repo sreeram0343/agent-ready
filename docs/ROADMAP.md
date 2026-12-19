@@ -38,3 +38,11 @@ the corresponding need appears.
       request logs, configuration rollback and data retention.
 - [x] Automate checks with GitHub Actions.
 - [x] Publish a reproducible demo, evaluation results and architecture notes.
+
+## 5. Production hardening and public deployment
+
+- [x] Bound API traffic and request bodies, and restrict production diagnostics.
+- [ ] Harden the operator dashboard proxy and browser response headers.
+- [ ] Build and test a separate public report viewer without operator access.
+- [ ] Deploy the viewer over HTTPS after CI and verify the live release.
+- [ ] Document the public URL, trust boundaries, monitoring and rollback.

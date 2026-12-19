@@ -128,3 +128,53 @@ async def test_readiness(settings: Settings) -> None:
         assert (await session.get("/health/live")).status_code == 200
     with pytest.raises(ValueError, match="API_TOKEN"):
         create_app(settings.model_copy(update={"api_token": None}))
+
+
+async def test_limits(client: AsyncClient) -> None:
+    assert (await client.post("/scans", content="bad")).status_code == 415
+    assert (await client.post("/scans", json={"url": "x" * 9000})).status_code == 413
+
+    async def chunks() -> AsyncIterator[bytes]:
+        yield b" " * 4096
+        yield b" " * 4097
+
+    response = await client.post(
+        "/scans", content=chunks(), headers={"Content-Type": "application/json"}
+    )
+    assert response.status_code == 413
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-store"
+    client.headers.clear()
+    assert (await client.post("/scans", content="not JSON")).status_code == 401
+
+
+async def test_separate_budgets(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = 10
+    monkeypatch.setattr("agentready.core.limits.monotonic", lambda: now)
+    settings.scans_per_minute = 1
+    async with connect(settings) as session:
+        session.headers["Authorization"] = (
+            "Bearer " + settings.api_token.get_secret_value()
+        )
+        payload = {"url": "https://notapproved.example/"}
+        assert (await session.post("/scans", json=payload)).status_code == 403
+        blocked = await session.post(
+            "/scans", json=payload, headers={"X-Forwarded-For": "192.0.2.1"}
+        )
+        assert blocked.status_code == 429 and blocked.headers["retry-after"] == "60"
+        assert (await session.get("/health/live")).status_code == 200
+        now += 60
+        assert (await session.post("/scans", json=payload)).status_code == 403
+
+
+async def test_production(settings: Settings) -> None:
+    settings.environment = "production"
+    settings.debug = False
+    async with connect(settings) as session:
+        assert (await session.get("/docs")).status_code == 404
+        assert (await session.get("/openapi.json")).status_code == 404
+    settings.debug = True
+    with pytest.raises(ValueError, match="DEBUG"):
+        create_app(settings)

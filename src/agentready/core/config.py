@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     api_token: SecretStr | None = None
     approved_origins: str = ""
+    scans_per_minute: int = Field(default=6, ge=1, le=120)
+    reads_per_minute: int = Field(default=120, ge=1, le=3000)
 
     # Maximum number of pages per website scan
     max_pages: int = Field(default=10, ge=1, le=100)

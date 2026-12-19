@@ -9,11 +9,13 @@ from time import monotonic
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
 from agentready import storage
 from agentready.analyzer.crawler import CrawlReport, crawl
@@ -22,6 +24,7 @@ from agentready.analyzer.scoring import Scorecard, score_page
 from agentready.analyzer.validator import validate_url
 from agentready.core.config import Settings, get_settings
 from agentready.core.exceptions import AgentReadyError
+from agentready.core.limits import MAX_BODY, BodyLimit, Budget
 from agentready.core.logger import configure_logging, get_logger
 
 logger = get_logger(__name__)
@@ -84,6 +87,9 @@ def origin(value: str) -> str:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create one connection pool per application process."""
     config = settings or get_settings()
+    production = config.environment == "production"
+    if production and config.debug:
+        raise ValueError("Disable DEBUG in production.")
     token = config.api_token.get_secret_value() if config.api_token else ""
     if not token.isascii() or len(token) < 32 or not token.isalnum():
         raise ValueError("Set API_TOKEN to at least 32 random alphanumeric characters.")
@@ -103,15 +109,68 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             engine.dispose()
 
-    app = FastAPI(title="AgentReady", lifespan=lifespan)
+    app = FastAPI(
+        title="AgentReady",
+        lifespan=lifespan,
+        openapi_url=None if production else "/openapi.json",
+    )
+    app.add_middleware(BodyLimit)
+    scans = Budget(config.scans_per_minute)
+    reads = Budget(config.reads_per_minute)
+    denials = Budget(30)
 
-    def authorize(authorization: str = Header(default="")) -> None:
-        if not compare_digest(authorization.encode(), f"Bearer {token}".encode()):
-            raise HTTPException(
-                401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"}
+    def screen(request: Request) -> Response | None:
+        """Authenticate before decoding request bodies. Never trust forwarded IPs."""
+        path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))
+        if path in {
+            "/health/live",
+            "/health/ready",
+            "/docs",
+            "/docs/oauth2-redirect",
+            "/redoc",
+            "/openapi.json",
+        }:
+            return None
+        credentials = request.headers.getlist("authorization")
+        valid = len(credentials) == 1 and compare_digest(
+            credentials[0].encode(), f"Bearer {token}".encode()
+        )
+        write = request.method == "POST"
+        budget = (scans if write else reads) if valid else denials
+        wait = budget.retry_after()
+        if wait:
+            return JSONResponse(
+                {"detail": "Request limit reached."},
+                429,
+                headers={"Retry-After": str(wait)},
             )
-
-    protected = [Depends(authorize)]
+        if not valid:
+            return JSONResponse(
+                {"detail": "Authentication required."},
+                401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if write:
+            length = request.headers.get("content-length")
+            if length and (
+                len(length) > 10
+                or not length.isascii()
+                or not length.isdecimal()
+                or int(length) > MAX_BODY
+            ):
+                return JSONResponse({"detail": "Request too large."}, 413)
+            media = (
+                request.headers.get("content-type", "")
+                .partition(";")[0]
+                .strip()
+                .lower()
+            )
+            if (
+                media != "application/json"
+                or request.headers.get("content-encoding", "identity") != "identity"
+            ):
+                return JSONResponse({"detail": "Expected uncompressed JSON."}, 415)
+        return None
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -123,9 +182,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"detail": "Storage unavailable."}, 503)
 
     @app.middleware("http")
-    async def observe(request: Request, call_next):
+    async def observe(request: Request, call_next: RequestResponseEndpoint) -> Response:
         start = monotonic()
-        response = await call_next(request)
+        response = screen(request)
+        if response is None:
+            response = await call_next(request)
         route = request.scope.get("route")
         logger.info(
             "route=%s status=%d duration_ms=%.1f",
@@ -134,6 +195,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             1000 * (monotonic() - start),
         )
         response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     @app.get("/health/live")
@@ -145,7 +209,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         storage.ready(engine)
         return {"status": "ready"}
 
-    @app.get("/scans", dependencies=protected)
+    @app.get("/scans")
     def history(
         limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0, le=100000)
     ) -> list[Summary]:
@@ -154,14 +218,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for row in storage.history(engine, limit, offset)
         ]
 
-    @app.get("/scans/{key}", dependencies=protected)
+    @app.get("/scans/{key}")
     def detail(key: UUID) -> Snapshot:
         row = storage.get_scan(engine, key)
         if not row:
             raise HTTPException(404, "Scan not found.")
         return Snapshot.model_validate(row)
 
-    @app.post("/scans", dependencies=protected, status_code=201)
+    @app.post("/scans", status_code=201)
     async def scan(payload: ScanRequest) -> Snapshot:
         try:
             url = origin(payload.url)
