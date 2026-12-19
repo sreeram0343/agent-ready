@@ -32,7 +32,7 @@ the corresponding need appears.
 
 - [x] Persist scan history in PostgreSQL with SQLAlchemy and Alembic.
 - [x] Expose scans and reports through FastAPI. Add Redis when background jobs need it.
-- [ ] Build the Next.js, TypeScript and Tailwind report view with evidence,
+- [x] Build the Next.js, TypeScript and Tailwind report view with evidence,
       prioritized fixes and comparisons across scans.
 - [ ] Automate checks with GitHub Actions, package with Docker and verify
       deployment, health checks, observability and rollback.

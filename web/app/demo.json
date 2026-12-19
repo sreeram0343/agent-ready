@@ -1,0 +1,702 @@
+[
+  {
+    "id": "after",
+    "target": "https://atlas.example/",
+    "created_at": "2026-12-18T10:00:00Z",
+    "score": 80.34,
+    "report": {
+      "site_score": 80.34,
+      "pages": [
+        {
+          "path": "/",
+          "score": {
+            "version": "1.0",
+            "findings": [
+              {
+                "rule": "title",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "description",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "canonical",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "links",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "1 text links",
+                "recommendation": null
+              },
+              {
+                "rule": "main",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 main elements",
+                "recommendation": null
+              },
+              {
+                "rule": "h1",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 nonempty H1 headings",
+                "recommendation": null
+              },
+              {
+                "rule": "language",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "declared",
+                "recommendation": null
+              }
+            ],
+            "discoverability": 100.0,
+            "semantics": 100.0,
+            "overall": 100.0
+          }
+        },
+        {
+          "path": "/guides",
+          "score": {
+            "version": "1.0",
+            "findings": [
+              {
+                "rule": "title",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "description",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "canonical",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "links",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "1 text links",
+                "recommendation": null
+              },
+              {
+                "rule": "main",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 main elements",
+                "recommendation": null
+              },
+              {
+                "rule": "h1",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 nonempty H1 headings",
+                "recommendation": null
+              },
+              {
+                "rule": "language",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "declared",
+                "recommendation": null
+              }
+            ],
+            "discoverability": 100.0,
+            "semantics": 100.0,
+            "overall": 100.0
+          }
+        },
+        {
+          "path": "/reference",
+          "score": {
+            "version": "1.0",
+            "findings": [
+              {
+                "rule": "title",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "description",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "canonical",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "links",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "1 text links",
+                "recommendation": null
+              },
+              {
+                "rule": "main",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 main elements",
+                "recommendation": null
+              },
+              {
+                "rule": "h1",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 nonempty H1 headings",
+                "recommendation": null
+              },
+              {
+                "rule": "language",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "missing",
+                "recommendation": "Set the HTML lang attribute."
+              }
+            ],
+            "discoverability": 100.0,
+            "semantics": 66.67,
+            "overall": 83.34
+          }
+        },
+        {
+          "path": "/pricing",
+          "score": {
+            "version": "1.0",
+            "findings": [
+              {
+                "rule": "title",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "description",
+                "category": "discoverability",
+                "passed": false,
+                "evidence": "missing or blank",
+                "recommendation": "Add a concise meta description."
+              },
+              {
+                "rule": "canonical",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "links",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "1 text links",
+                "recommendation": null
+              },
+              {
+                "rule": "main",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 main elements",
+                "recommendation": null
+              },
+              {
+                "rule": "h1",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 nonempty H1 headings",
+                "recommendation": null
+              },
+              {
+                "rule": "language",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "missing",
+                "recommendation": "Set the HTML lang attribute."
+              }
+            ],
+            "discoverability": 75.0,
+            "semantics": 66.67,
+            "overall": 70.84
+          }
+        },
+        {
+          "path": "/support",
+          "score": {
+            "version": "1.0",
+            "findings": [
+              {
+                "rule": "title",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "description",
+                "category": "discoverability",
+                "passed": false,
+                "evidence": "missing or blank",
+                "recommendation": "Add a concise meta description."
+              },
+              {
+                "rule": "canonical",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "links",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "1 text links",
+                "recommendation": null
+              },
+              {
+                "rule": "main",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "0 main elements",
+                "recommendation": "Use one main landmark."
+              },
+              {
+                "rule": "h1",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 nonempty H1 headings",
+                "recommendation": null
+              },
+              {
+                "rule": "language",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "missing",
+                "recommendation": "Set the HTML lang attribute."
+              },
+              {
+                "rule": "heading_order",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "1 skipped heading levels",
+                "recommendation": "Nest headings without skipping levels."
+              },
+              {
+                "rule": "alt",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "1 of 1 images missing alt",
+                "recommendation": "Add alt text or use empty alt for decorative images."
+              }
+            ],
+            "discoverability": 75.0,
+            "semantics": 20.0,
+            "overall": 47.5
+          }
+        }
+      ],
+      "attempted": 5,
+      "failed": 0,
+      "blocked": 0,
+      "duplicates": 0
+    }
+  },
+  {
+    "id": "before",
+    "target": "https://atlas.example/",
+    "created_at": "2026-12-11T10:00:00Z",
+    "score": 56.0,
+    "report": {
+      "site_score": 56.0,
+      "pages": [
+        {
+          "path": "/",
+          "score": {
+            "version": "1.0",
+            "findings": [
+              {
+                "rule": "title",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "description",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "canonical",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "links",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "1 text links",
+                "recommendation": null
+              },
+              {
+                "rule": "main",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 main elements",
+                "recommendation": null
+              },
+              {
+                "rule": "h1",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 nonempty H1 headings",
+                "recommendation": null
+              },
+              {
+                "rule": "language",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "missing",
+                "recommendation": "Set the HTML lang attribute."
+              },
+              {
+                "rule": "alt",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "1 of 1 images missing alt",
+                "recommendation": "Add alt text or use empty alt for decorative images."
+              }
+            ],
+            "discoverability": 100.0,
+            "semantics": 50.0,
+            "overall": 75.0
+          }
+        },
+        {
+          "path": "/guides",
+          "score": {
+            "version": "1.0",
+            "findings": [
+              {
+                "rule": "title",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "description",
+                "category": "discoverability",
+                "passed": false,
+                "evidence": "missing or blank",
+                "recommendation": "Add a concise meta description."
+              },
+              {
+                "rule": "canonical",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "links",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "1 text links",
+                "recommendation": null
+              },
+              {
+                "rule": "main",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 main elements",
+                "recommendation": null
+              },
+              {
+                "rule": "h1",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 nonempty H1 headings",
+                "recommendation": null
+              },
+              {
+                "rule": "language",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "missing",
+                "recommendation": "Set the HTML lang attribute."
+              },
+              {
+                "rule": "alt",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "1 of 1 images missing alt",
+                "recommendation": "Add alt text or use empty alt for decorative images."
+              }
+            ],
+            "discoverability": 75.0,
+            "semantics": 50.0,
+            "overall": 62.5
+          }
+        },
+        {
+          "path": "/reference",
+          "score": {
+            "version": "1.0",
+            "findings": [
+              {
+                "rule": "title",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "description",
+                "category": "discoverability",
+                "passed": false,
+                "evidence": "missing or blank",
+                "recommendation": "Add a concise meta description."
+              },
+              {
+                "rule": "canonical",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "links",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "1 text links",
+                "recommendation": null
+              },
+              {
+                "rule": "main",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "0 main elements",
+                "recommendation": "Use one main landmark."
+              },
+              {
+                "rule": "h1",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 nonempty H1 headings",
+                "recommendation": null
+              },
+              {
+                "rule": "language",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "missing",
+                "recommendation": "Set the HTML lang attribute."
+              },
+              {
+                "rule": "heading_order",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "1 skipped heading levels",
+                "recommendation": "Nest headings without skipping levels."
+              },
+              {
+                "rule": "alt",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "1 of 1 images missing alt",
+                "recommendation": "Add alt text or use empty alt for decorative images."
+              }
+            ],
+            "discoverability": 75.0,
+            "semantics": 20.0,
+            "overall": 47.5
+          }
+        },
+        {
+          "path": "/pricing",
+          "score": {
+            "version": "1.0",
+            "findings": [
+              {
+                "rule": "title",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "description",
+                "category": "discoverability",
+                "passed": false,
+                "evidence": "missing or blank",
+                "recommendation": "Add a concise meta description."
+              },
+              {
+                "rule": "canonical",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "links",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "1 text links",
+                "recommendation": null
+              },
+              {
+                "rule": "main",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "0 main elements",
+                "recommendation": "Use one main landmark."
+              },
+              {
+                "rule": "h1",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 nonempty H1 headings",
+                "recommendation": null
+              },
+              {
+                "rule": "language",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "missing",
+                "recommendation": "Set the HTML lang attribute."
+              },
+              {
+                "rule": "heading_order",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "1 skipped heading levels",
+                "recommendation": "Nest headings without skipping levels."
+              },
+              {
+                "rule": "alt",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "1 of 1 images missing alt",
+                "recommendation": "Add alt text or use empty alt for decorative images."
+              }
+            ],
+            "discoverability": 75.0,
+            "semantics": 20.0,
+            "overall": 47.5
+          }
+        },
+        {
+          "path": "/support",
+          "score": {
+            "version": "1.0",
+            "findings": [
+              {
+                "rule": "title",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "description",
+                "category": "discoverability",
+                "passed": false,
+                "evidence": "missing or blank",
+                "recommendation": "Add a concise meta description."
+              },
+              {
+                "rule": "canonical",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "present",
+                "recommendation": null
+              },
+              {
+                "rule": "links",
+                "category": "discoverability",
+                "passed": true,
+                "evidence": "1 text links",
+                "recommendation": null
+              },
+              {
+                "rule": "main",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "0 main elements",
+                "recommendation": "Use one main landmark."
+              },
+              {
+                "rule": "h1",
+                "category": "semantics",
+                "passed": true,
+                "evidence": "1 nonempty H1 headings",
+                "recommendation": null
+              },
+              {
+                "rule": "language",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "missing",
+                "recommendation": "Set the HTML lang attribute."
+              },
+              {
+                "rule": "heading_order",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "1 skipped heading levels",
+                "recommendation": "Nest headings without skipping levels."
+              },
+              {
+                "rule": "alt",
+                "category": "semantics",
+                "passed": false,
+                "evidence": "1 of 1 images missing alt",
+                "recommendation": "Add alt text or use empty alt for decorative images."
+              }
+            ],
+            "discoverability": 75.0,
+            "semantics": 20.0,
+            "overall": 47.5
+          }
+        }
+      ],
+      "attempted": 5,
+      "failed": 0,
+      "blocked": 0,
+      "duplicates": 0
+    }
+  }
+]

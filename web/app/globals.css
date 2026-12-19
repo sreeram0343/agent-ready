@@ -1,0 +1,240 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+}
+body {
+  margin: 0;
+  color: #173339;
+  background: #f3f6f6;
+  font:
+    16px/1.5 "Segoe UI",
+    Arial,
+    sans-serif;
+}
+header {
+  background: #102e34;
+  color: white;
+}
+.frame {
+  width: min(1110px, 92%);
+  margin-inline: auto;
+}
+button,
+input,
+select {
+  font: inherit;
+  font-size: 14px;
+  padding: 10px 14px;
+  border-radius: 9px;
+}
+input,
+select {
+  border: 1px solid #cddad9;
+  background: white;
+  max-width: 100%;
+}
+button {
+  background: #087569;
+  color: white;
+  font-weight: 600;
+}
+button,
+select,
+summary {
+  cursor: pointer;
+}
+button:hover {
+  background: #0a6259;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.outlineButton {
+  background: transparent;
+  border: 1px solid #608287;
+  padding-block: 7px;
+}
+h1 {
+  font-size: clamp(30px, 4vw, 42px);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: 19px;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+}
+.label {
+  text-transform: uppercase;
+  color: #087569;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+}
+.panel {
+  background: white;
+  border: 1px solid #d8e4e3;
+  box-shadow: 0 3px 6px #10343804;
+  border-radius: 17px;
+  padding: clamp(18px, 2.3vw, 28px);
+  min-width: 0;
+}
+.overview {
+  padding-block: 30px;
+}
+.ringScore {
+  width: 114px;
+  height: 114px;
+  flex: none;
+  padding: 10px;
+  border-radius: 50%;
+}
+.ringScore div {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  text-align: center;
+  background: white;
+  border-radius: 50%;
+}
+.ringScore strong {
+  font-size: 36px;
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+}
+small,
+.muted,
+footer,
+.stats span {
+  color: #536a70;
+}
+.muted {
+  font-size: 14px;
+  margin-top: 3px;
+}
+.gain,
+.loss {
+  font-weight: 600;
+  font-size: 14px;
+  margin-top: 4px;
+}
+.gain {
+  color: #087569;
+}
+.loss {
+  color: #a33d2d;
+}
+.bar,
+.bar div {
+  height: 8px;
+  border-radius: 10px;
+  background: #e7eeee;
+}
+.bar div {
+  background: #0e8d7a;
+}
+.overview > div:nth-child(2) > div:last-child .bar div {
+  background: #5871bf;
+}
+.stats {
+  font-size: 14px;
+}
+.pill,
+.ok,
+.warn {
+  font-size: 12px;
+  font-weight: 650;
+  padding: 3px 9px;
+  border-radius: 7px;
+  text-align: center;
+}
+.pill,
+.ok {
+  color: #086756;
+  background: #dff6ed;
+}
+.pill {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.warn {
+  color: #89430d;
+  background: #fff0d5;
+}
+details,
+.check {
+  border-top: 1px solid #e5edec;
+}
+details:first-of-type {
+  margin-top: 20px;
+}
+summary,
+.check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+summary {
+  font-weight: 600;
+  padding-block: 17px;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: "+";
+  color: #087569;
+  font-size: 19px;
+}
+details[open] summary::after {
+  content: "−";
+}
+.rank {
+  color: #60797b;
+  font: 12px monospace;
+}
+.examples {
+  background: #f5f8f8;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  color: #465e62;
+  font: 13px/1.85 monospace;
+  overflow-wrap: anywhere;
+}
+.check {
+  padding-block: 11px;
+}
+.check small {
+  text-align: right;
+  margin-left: auto;
+}
+.check span:first-child {
+  width: 49px;
+}
+@media (min-width: 768px) {
+  .stats {
+    padding-left: 24px;
+    border-left: 1px solid #e3ebeb;
+  }
+}
+@media (max-width: 600px) {
+  header .frame {
+    gap: 7px;
+  }
+  .outlineButton {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  header b {
+    font-size: 16px;
+  }
+  label {
+    width: 100%;
+  }
+}
