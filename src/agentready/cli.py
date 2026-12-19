@@ -81,6 +81,9 @@ def _display(data: dict[str, Any]) -> None:
         )
     if data["site_score"] is not None:
         print("Site score", data["site_score"])
+    print("Crawl stopped:", data["stop_reason"])
+    for warning in data["warnings"]:
+        print("Warning:", warning)
     for failure in data["failures"]:
         print("Failed", failure["url"], failure["reason"], failure["status"] or "")
     print(
@@ -95,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     """Return success when at least one page was analyzed."""
     parser = argparse.ArgumentParser(prog="agentready", description=__doc__)
     parser.add_argument("url", help="Approved public HTTP(S) URL")
-    parser.add_argument("--max-pages", type=int, help="Attempt budget (1-100)")
+    parser.add_argument("--max-pages", help="Attempt budget (1-100 or unlimited)")
     parser.add_argument("--concurrency", type=int, help="Parallel requests (1-20)")
     parser.add_argument("--json", action="store_true", help="Emit a JSON report")
     args = parser.parse_args(argv)

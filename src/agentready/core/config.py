@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,7 +24,17 @@ class Settings(BaseSettings):
     reads_per_minute: int = Field(default=120, ge=1, le=3000)
 
     # Maximum number of pages per website scan
-    max_pages: int = Field(default=10, ge=1, le=100)
+    max_pages: int | None = Field(default=None, ge=1, le=100)
+
+    @field_validator("max_pages", mode="before")
+    @classmethod
+    def parse_unlimited(cls, value: object) -> object:
+        if isinstance(value, str) and value.strip().lower() in {
+            "infinity",
+            "unlimited",
+        }:
+            return None
+        return value
 
     # Maximum waiting time for an HTTP response in seconds
     request_timeout: float = Field(default=10.0, gt=0, le=60)

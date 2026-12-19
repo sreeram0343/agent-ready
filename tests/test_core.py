@@ -45,6 +45,10 @@ def test_settings_cache(monkeypatch: pytest.MonkeyPatch) -> None:
         get_settings.cache_clear()
 
 
+def test_unlimited_pages() -> None:
+    assert Settings(_env_file=None, max_pages="infinity").max_pages is None
+
+
 @pytest.mark.parametrize("debug,level", [(True, logging.DEBUG), (False, logging.INFO)])
 def test_logging(debug: bool, level: int) -> None:
     # Avoid replacing pytest's own logging handlers.

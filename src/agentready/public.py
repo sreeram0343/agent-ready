@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from agentready.analyzer.crawler import crawl
+from agentready.analyzer.crawler import CrawlReport, crawl
 from agentready.analyzer.fetcher import Fetcher
 from agentready.analyzer.validator import validate_url
 from agentready.api import summarize
@@ -83,6 +83,25 @@ async def read_target(request: Request) -> str:
         ) from None
 
 
+def _empty_message(result: CrawlReport) -> str:
+    """Offer an actionable explanation even when no HTML could be scored."""
+    if result.stop_reason == "robots_denied":
+        return "This site's robots policy blocks the requested page."
+    if result.stop_reason == "rate_limited":
+        return "The website requested a pause. Please try again later."
+    if result.stop_reason == "deadline":
+        return "The scan deadline expired before any pages were analyzed."
+    if result.failures:
+        first = result.failures[0]
+        if first.status:
+            return f"No accessible HTML pages. The first request returned HTTP {first.status}."
+        if first.reason == "WebsiteTimeoutError":
+            return "The website timed out before returning HTML."
+    return (
+        "No accessible HTML pages. Check the final address, redirects and robots rules."
+    )
+
+
 def create_public_app(settings: Settings | None = None) -> FastAPI:
     """Use a single worker with fixed ceilings even if operator settings are larger."""
     config = settings or get_settings()
@@ -106,7 +125,6 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
             raise ValueError("Invalid public frontend origin.")
     limits = config.model_copy(
         update={
-            "max_pages": min(config.max_pages, 3),
             "max_concurrency": 1,
             "max_response_bytes": min(config.max_response_bytes, 750_000),
             "max_redirects": min(config.max_redirects, 3),
@@ -159,13 +177,14 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
 
             async def produce() -> None:
                 try:
-                    async with asyncio.timeout(30), Fetcher(limits) as client:
+                    async with Fetcher(limits) as client:
                         emit("checking_policy")
-                        result = await crawl(url, client, progress=emit)
+                        result = await crawl(url, client, progress=emit, timeout=30)
                         if not result.pages:
                             emit(
                                 "error",
-                                message="No accessible HTML pages. Check robots rules and the final website address.",
+                                message=_empty_message(result),
+                                report=summarize(result).model_dump(mode="json"),
                             )
                             return
                         emit("scoring")

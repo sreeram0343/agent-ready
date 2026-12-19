@@ -16,10 +16,13 @@ class WebsiteFetchError(AgentReadyError):
         self,
         message: str,
         status_code: int | None = None,
+        *,
+        retry_after: bool = False,
     ) -> None:
 
         # Store the HTTP status code for error handling.
         self.status_code = status_code
+        self.rate_limited = status_code == 429 or retry_after
 
         # Pass the error message to the parent exception.
         super().__init__(message)

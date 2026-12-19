@@ -16,8 +16,9 @@ tests whether browser tasks actually reach their intended destinations.
 Enter a website you have permission to test and choose **Analyze**.
 Use the final address, including the correct hostname and trailing slash.
 Omit private paths, query parameters, credentials and custom ports.
-The free scanner checks robots.txt and reads static HTML on up to three
-same-origin pages. The first request after inactivity may take a minute.
+The free scanner checks robots.txt and reads static HTML on same-origin pages.
+Set `MAX_PAGES=unlimited` (default) or a budget from 1 to 100. The public
+scan deadline and transfer safeguards still apply. The first request after inactivity may take a minute.
 Select a score bar for context, expand a fix for affected paths, or select
 a page to review its evidence.
 

@@ -1,7 +1,8 @@
 """Same-origin, breadth-first website discovery."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections import deque
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import httpx
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field, computed_field
 
 from agentready.analyzer.fetcher import USER_AGENT, Fetcher
 from agentready.analyzer.parser import Page, parse_html
+from agentready.analyzer.sitemap import sitemap_pages
 from agentready.analyzer.validator import validate_url
 from agentready.core.exceptions import AgentReadyError, WebsiteFetchError
 from agentready.core.logger import get_logger
@@ -25,6 +27,15 @@ class Failure(BaseModel):
     status: int | None = None
 
 
+class Outcome(BaseModel):
+    """A normalized page candidate, with query and fragment removed for storage."""
+
+    path: str
+    outcome: str = "skipped"
+    reason: str | None = None
+    status: int | None = None
+
+
 class CrawlReport(BaseModel):
     """Budget counts page attempts, including failures, excluding robots.txt."""
 
@@ -33,6 +44,19 @@ class CrawlReport(BaseModel):
     blocked: int = 0
     duplicates: int = 0
     attempted: int = 0
+    urls: list[Outcome] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    stop_reason: str = "frontier_exhausted"
+
+    @computed_field
+    @property
+    def discovered(self) -> int:
+        return len(self.urls) or self.attempted
+
+    @computed_field
+    @property
+    def skipped(self) -> int:
+        return self.discovered - self.attempted
 
     @computed_field
     @property
@@ -46,7 +70,11 @@ class CrawlReport(BaseModel):
 
 
 async def crawl(
-    start: str, fetcher: Fetcher, *, progress: Callable[[str], None] | None = None
+    start: str,
+    fetcher: Fetcher,
+    *,
+    progress: Callable[[str], None] | None = None,
+    timeout: float | None = None,
 ) -> CrawlReport:
     """Crawl an approved origin using a caller-managed client."""
     seed = str(httpx.URL(validate_url(start)))
@@ -57,7 +85,10 @@ async def crawl(
     async def same_origin(url: str) -> bool:
         return urlsplit(url)[:2] == origin
 
-    robots_url = f"{origin[0]}://{origin[1]}/robots.txt"
+    root = f"{origin[0]}://{origin[1]}/"
+    robots_url = root + "robots.txt"
+    clock = asyncio.get_running_loop().time
+    deadline = None if timeout is None else clock() + timeout
     try:
         robots = await fetcher.fetch(robots_url, robots=True, allowed=same_origin)
         text = robots.body.decode("utf-8-sig", errors="replace")
@@ -81,92 +112,183 @@ async def crawl(
     if delay >= settings.request_timeout:
         raise WebsiteFetchError("Robots delay exceeds request deadline.")
 
-    seen: set[str] = set()
+    candidates: dict[str, Outcome] = {}
     requested: set[str] = set()
-    clock = asyncio.get_running_loop().time
+    frontier: deque[str] = deque()
     next_request = clock() + delay
+    remaining_bytes = 32 * 1024 * 1024
+    remaining_urls = 4 * 1024 * 1024
+
+    def discover(raw: str) -> None:
+        """Deduplicate on enqueue, before consuming budget or creating tasks."""
+        nonlocal remaining_urls
+        if remaining_urls <= 0:
+            return
+        try:
+            url = str(httpx.URL(validate_url(raw)))
+        except (AgentReadyError, ValueError, httpx.InvalidURL):
+            report.blocked += 1
+            return
+        if url in candidates:
+            report.duplicates += 1
+            return
+        # Even an unlimited crawl must bound memory on generated URL spaces.
+        remaining_urls -= len(url) + 128
+        if remaining_urls <= 0:
+            report.stop_reason = "discovery_size_limit"
+            return
+        internal = urlsplit(url)[:2] == origin
+        item = Outcome(path=urlsplit(url).path if internal else "(external)")
+        candidates[url] = item
+        if not internal or not rules.can_fetch(url, USER_AGENT):
+            item.reason = "robots_denied" if internal else "external_origin"
+            report.blocked += 1
+        elif url in requested:
+            item.reason = "redirect_alias"
+            report.duplicates += 1
+        else:
+            frontier.append(url)
 
     async def permitted_path(url: str) -> bool:
-        return await same_origin(url) and rules.can_fetch(url, USER_AGENT)
-
-    async def permit(url: str) -> bool:
-        """Recheck policy on each hop, including redirects to other paths."""
+        """One clock covers page requests, sitemaps and all redirect hops."""
         nonlocal next_request
-        if not await permitted_path(url):
-            report.blocked += 1
+        if not await same_origin(url) or not rules.can_fetch(url, USER_AGENT):
             return False
-        if url in requested:
-            report.duplicates += 1
-            return False
-        requested.add(url)
         if delay:
-            # Delayed crawls use one worker, so redirects share this clock too.
             await asyncio.sleep(max(0, next_request - clock()))
             next_request = clock() + delay
         return True
 
+    async def permit(url: str) -> bool:
+        if url in requested:
+            report.duplicates += 1
+            return False
+        if not await permitted_path(url):
+            report.blocked += 1
+            return False
+        requested.add(url)
+        return True
+
     async def visit(url: str) -> Page | Failure:
+        nonlocal remaining_bytes
         try:
             doc = await fetcher.fetch(url, allowed=permit)
+            remaining_bytes -= len(doc.body)
             if progress:
                 progress("downloaded")
-            # Parsing is synchronous. Keep it off the event loop during other reads.
             parsed = await asyncio.to_thread(parse_html, doc.body, doc.url, doc.charset)
             if progress:
                 progress("parsed")
             return parsed
         except (AgentReadyError, ValueError, httpx.InvalidURL) as exc:
             logger.debug("Page failed (%s)", type(exc).__name__)
+            if isinstance(exc, WebsiteFetchError) and exc.rate_limited:
+                report.stop_reason = "rate_limited"
             return Failure(
                 url=url,
                 reason=type(exc).__name__,
                 status=getattr(exc, "status_code", None),
             )
 
-    frontier = [seed]
-    width = 1 if delay else settings.max_concurrency
-    while frontier and report.attempted < settings.max_pages:
-        # BFS finishes this entire depth before scheduling children. Gather
-        # preserves input order even when sibling responses finish out of order.
-        children: list[str] = []
-        batch: list[str] = []
-        for candidate in frontier:
-            if report.attempted >= settings.max_pages:
-                break
-            try:
-                url = str(httpx.URL(candidate))
-            except httpx.InvalidURL:
-                report.blocked += 1
-                continue
-            if url in seen or url in requested:
-                report.duplicates += 1
-                continue
-            seen.add(url)
-            if not await permitted_path(url):
-                report.blocked += 1
-                continue
-            batch.append(url)
-            report.attempted += 1
-            if len(batch) == width or report.attempted == settings.max_pages:
-                children.extend(await _batch(batch, visit, report))
-                batch.clear()
-        if batch:
-            children.extend(await _batch(batch, visit, report))
-        frontier = children
+    async def batch(urls: list[str]) -> None:
+        """Commit in BFS order, retaining finished siblings on deadline cancellation."""
+        report.attempted += len(urls)
+        tasks = [asyncio.create_task(visit(url)) for url in urls]
+        try:
+            await asyncio.gather(*tasks)
+        finally:
+            for url, task in zip(urls, tasks, strict=True):
+                item = candidates[url]
+                if task.cancelled():
+                    result = Failure(url=url, reason="deadline")
+                elif task.done():
+                    result = task.result()
+                else:
+                    task.cancel()
+                    continue
+                if isinstance(result, Failure):
+                    item.outcome = "failed"
+                    item.reason, item.status = result.reason, result.status
+                    report.failures.append(result)
+                else:
+                    item.outcome = "analyzed"
+                    report.pages.append(result)
+                    for link in result.links:
+                        discover(link.url)
+
+    async def traverse() -> None:
+        discover(seed)
+        if not frontier:
+            report.stop_reason = "robots_denied"
+            return
+        width = 1 if delay else settings.max_concurrency
+        while frontier:
+            # Only the current depth is eligible, even if a batch has spare capacity.
+            level = len(frontier)
+            while level:
+                urls: list[str] = []
+                while level and len(urls) < width:
+                    candidate = frontier.popleft()
+                    level -= 1
+                    if candidate in requested:
+                        candidates[candidate].reason = "redirect_alias"
+                        report.duplicates += 1
+                        continue
+                    if (
+                        settings.max_pages is not None
+                        and report.attempted + len(urls) >= settings.max_pages
+                    ):
+                        frontier.appendleft(candidate)
+                        break
+                    urls.append(candidate)
+                if not urls:
+                    if frontier and report.attempted == settings.max_pages:
+                        report.stop_reason = "page_limit"
+                        return
+                    continue
+                await batch(urls)
+                if report.stop_reason != "frontier_exhausted":
+                    return
+                if remaining_bytes <= 0:
+                    report.stop_reason = "response_size_limit"
+                    return
+                # Seed links take priority over sitemap entries at the same depth.
+                if urls == [seed] and report.blocked and not report.pages:
+                    report.stop_reason = "redirect_blocked"
+                    return
+                if urls == [seed] and report.attempted != settings.max_pages:
+                    try:
+                        async for entry in sitemap_pages(
+                            root,
+                            rules.sitemaps,
+                            fetcher,
+                            permitted_path,
+                            report.warnings,
+                        ):
+                            discover(entry)
+                            if remaining_urls <= 0:
+                                return
+                    except WebsiteFetchError:
+                        report.stop_reason = "rate_limited"
+                        return
+
+    try:
+        async with asyncio.timeout_at(deadline):
+            await traverse()
+    except TimeoutError:
+        report.stop_reason = "deadline"
+    report.urls = list(candidates.values())
+    for item in report.urls:
+        if item.outcome == "skipped" and item.reason is None:
+            item.reason = report.stop_reason
+    report.warnings = list(dict.fromkeys(report.warnings))
+    logger.info(
+        "crawl_complete discovered=%d attempted=%d succeeded=%d skipped=%d failed=%d reason=%s",
+        report.discovered,
+        report.attempted,
+        report.succeeded,
+        report.skipped,
+        report.failed,
+        report.stop_reason,
+    )
     return report
-
-
-async def _batch(
-    urls: list[str],
-    visit: Callable[[str], Awaitable[Page | Failure]],
-    report: CrawlReport,
-) -> list[str]:
-    """Limit live tasks to one batch and retain successes alongside failures."""
-    children: list[str] = []
-    for result in await asyncio.gather(*(visit(url) for url in urls)):
-        if isinstance(result, Failure):
-            report.failures.append(result)
-        else:
-            report.pages.append(result)
-            children.extend(link.url for link in result.links)
-    return children

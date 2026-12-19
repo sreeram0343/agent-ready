@@ -40,7 +40,7 @@ async def test_live_events(client: httpx.AsyncClient, site: "Site") -> None:
         {
             "/": '<title>private-marker</title><a href="/go">Go</a>',
             "/go": '<a href="/next">Next</a>',
-            "/next": '<a href="/more">More</a>',
+            "/next": "<title>Next</title>",
         }
     )
     response = await client.post("/v1/analyze", json=TARGET)
@@ -54,7 +54,7 @@ async def test_live_events(client: httpx.AsyncClient, site: "Site") -> None:
     ] + ["downloaded", "parsed"] * 3 + ["scoring", "complete"]
     report = events[-1]["scan"]["report"]
     assert report["attempted"] == 3 and report["pages"][0]["score"]["findings"]
-    assert len(site.calls) == 4
+    assert site.calls == ["/robots.txt", "/", "/sitemap.xml", "/go", "/next"]
 
 
 @pytest.mark.parametrize(
@@ -108,3 +108,29 @@ async def test_redirect_blocked(client: httpx.AsyncClient, site: "Site") -> None
     response = await client.post("/v1/analyze", json=TARGET)
     assert json.loads(response.text.splitlines()[-1])["stage"] == "error"
     assert site.calls == ["/robots.txt", "/"]
+
+
+@pytest.mark.parametrize(
+    ("budget", "count", "reason"),
+    [("unlimited", 12, "frontier_exhausted"), ("4", 4, "page_limit")],
+)
+async def test_configured_coverage(
+    site: "Site", budget: str, count: int, reason: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MAX_PAGES", budget)
+    app = create_public_app(Settings(_env_file=None, public_origins=ORIGIN))
+    site.routes["/"] = "".join(
+        f'<a href="/{i}?token=private-marker">link</a>' for i in range(11)
+    )
+    site.routes.update({f"/{i}": "ok" for i in range(11)})
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="https://test",
+        headers={"Origin": ORIGIN},
+    ) as session:
+        response = await session.post("/v1/analyze", json=TARGET)
+    assert "private-marker" not in response.text
+    report = json.loads(response.text.splitlines()[-1])["scan"]["report"]
+    assert report["attempted"] == report["succeeded"] == count
+    assert report["discovered"] == 12 and report["skipped"] == 12 - count
+    assert report["stop_reason"] == reason

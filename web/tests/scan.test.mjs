@@ -30,7 +30,7 @@ test("progress survives arbitrary stream boundaries", async () => {
   );
   assert.deepEqual(seen, [
     "Checking robots.txt",
-    "Page parsed · 1 of up to 3 pages",
+    "Page parsed · 1 page",
   ]);
 });
 test("surface throttling, blocked scans and truncated streams", async () => {

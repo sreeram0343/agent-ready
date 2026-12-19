@@ -23,6 +23,7 @@ logger = get_logger(__name__)
 USER_AGENT = "AgentReady"
 RequestPolicy = Callable[[str], Awaitable[bool]]
 _HTML = {"text/html", "application/xhtml+xml"}
+_XML = {"application/xml", "text/xml", "application/sitemap+xml", "text/plain"}
 # Include transition ranges and special assignments across Python versions.
 _RESTRICTED = tuple(
     ip_network(net)
@@ -140,12 +141,14 @@ class Fetcher:
         url: str,
         *,
         robots: bool = False,
+        sitemap: bool = False,
         allowed: RequestPolicy | None = None,
     ) -> Document:
         """Apply a total deadline across DNS, redirects and streamed reads."""
         try:
             async with asyncio.timeout(self.settings.request_timeout):
-                return await self._request(url, robots, allowed)
+                media = {"text/plain"} if robots else _XML if sitemap else _HTML
+                return await self._request(url, media, allowed)
         except (httpx.TimeoutException, TimeoutError):
             raise WebsiteTimeoutError("Website request timed out.") from None
         except (
@@ -158,16 +161,16 @@ class Fetcher:
             raise WebsiteFetchError("Website request failed.") from None
 
     async def _request(
-        self, url: str, robots: bool, allowed: RequestPolicy | None
+        self, url: str, accepted: set[str], allowed: RequestPolicy | None
     ) -> Document:
         visited: set[str] = set()
         while True:
             # Apply policy to the path HTTPX actually sends, including dot removal.
             url = str(httpx.URL(validate_url(url)))
-            if allowed is not None and not await allowed(url):
-                raise WebsiteFetchError("Destination rejected by crawl policy.")
             if url in visited or len(visited) > self.settings.max_redirects:
                 raise WebsiteFetchError("Redirect loop or limit exceeded.")
+            if allowed is not None and not await allowed(url):
+                raise WebsiteFetchError("Destination rejected by crawl policy.")
             visited.add(url)
             # Closing each stream also releases rejected and redirected responses.
             async with self._client.stream("GET", url) as response:
@@ -180,14 +183,18 @@ class Fetcher:
                     url = urljoin(url, location)
                     continue
                 if not response.is_success:
-                    raise WebsiteFetchError("Unexpected HTTP status.", status)
+                    raise WebsiteFetchError(
+                        "Unexpected HTTP status.",
+                        status,
+                        retry_after="retry-after" in response.headers,
+                    )
                 media = (
                     response.headers.get("content-type", "")
                     .partition(";")[0]
                     .strip()
                     .lower()
                 )
-                if media not in ({"text/plain"} if robots else _HTML):
+                if media not in accepted:
                     raise WebsiteFetchError("Unexpected content type.")
                 body = await _body(response, self.settings.max_response_bytes)
                 return Document(url, body, response.charset_encoding)

@@ -18,7 +18,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
 from agentready import storage
-from agentready.analyzer.crawler import CrawlReport, crawl
+from agentready.analyzer.crawler import CrawlReport, Outcome, crawl
 from agentready.analyzer.fetcher import Fetcher
 from agentready.analyzer.scoring import Scorecard, score_page
 from agentready.analyzer.validator import validate_url
@@ -54,6 +54,13 @@ class Report(BaseModel):
     failed: int
     blocked: int
     duplicates: int
+    # Older stored snapshots predate coverage tracking.
+    discovered: int | None = None
+    succeeded: int | None = None
+    skipped: int | None = None
+    stop_reason: str | None = None
+    urls: list[Outcome] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class Snapshot(Summary):
@@ -73,6 +80,12 @@ def summarize(result: CrawlReport) -> Report:
         failed=result.failed,
         blocked=result.blocked,
         duplicates=result.duplicates,
+        discovered=result.discovered,
+        succeeded=result.succeeded,
+        skipped=result.skipped,
+        stop_reason=result.stop_reason,
+        urls=result.urls,
+        warnings=result.warnings,
     )
 
 
@@ -234,7 +247,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if url not in approved:
             raise HTTPException(403, "Origin is not approved.")
         budget = payload.max_pages or config.max_pages
-        if budget > config.max_pages:
+        if (
+            budget is not None
+            and config.max_pages is not None
+            and budget > config.max_pages
+        ):
             raise HTTPException(422, "Page limit exceeds server budget.")
         # Scans finish within the request. Reject overlap instead of growing an unbounded queue.
         if busy.locked():
@@ -242,10 +259,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with busy:
             try:
                 async with (
-                    asyncio.timeout(90),
                     Fetcher(config.model_copy(update={"max_pages": budget})) as client,
                 ):
-                    report = summarize(await crawl(url, client))
+                    report = summarize(await crawl(url, client, timeout=90))
             except TimeoutError:
                 raise HTTPException(504, "Scan timed out.") from None
             except AgentReadyError:

@@ -46,7 +46,7 @@ export async function readScan(
         if (Object.hasOwn(stages, event.stage))
           progress(
             stages[event.stage] +
-              (count ? " · " + count + " of up to 3 pages" : ""),
+              (count ? " · " + count + (count === 1 ? " page" : " pages") : ""),
           );
       }
     }

@@ -325,7 +325,13 @@
       "attempted": 5,
       "failed": 0,
       "blocked": 0,
-      "duplicates": 0
+      "duplicates": 0,
+      "discovered": 5,
+      "succeeded": 5,
+      "skipped": 0,
+      "stop_reason": "frontier_exhausted",
+      "urls": [],
+      "warnings": []
     }
   },
   {
@@ -696,7 +702,13 @@
       "attempted": 5,
       "failed": 0,
       "blocked": 0,
-      "duplicates": 0
+      "duplicates": 0,
+      "discovered": 5,
+      "succeeded": 5,
+      "skipped": 0,
+      "stop_reason": "frontier_exhausted",
+      "urls": [],
+      "warnings": []
     }
   }
 ]

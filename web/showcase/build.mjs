@@ -92,7 +92,7 @@ await writeFile(
 </head><body><div id="app">
 <main class="frame py-9">
 <h1>Is your website ready for AI?</h1>
-<p class="my-4">AgentReady checks up to three public pages for discoverability and semantic HTML. Review evidence and prioritize fixes for your site.</p>
+<p class="my-4">AgentReady checks public pages for discoverability and semantic HTML. Review evidence and prioritize fixes for your site.</p>
 <noscript>Enable JavaScript to scan or open a report.</noscript>
 <a class="underline" href="https://github.com/sreeram0343/agent-ready#website-discovery">Analyze a website with the AgentReady CLI</a>
 </main>

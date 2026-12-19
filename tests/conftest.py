@@ -10,7 +10,10 @@ class Site:
     """Track actual requests and overlapping work inside HTTPX."""
 
     def __init__(self) -> None:
-        self.routes: dict[str, str | int | httpx.Response] = {"/robots.txt": 404}
+        self.routes: dict[str, str | int | httpx.Response] = {
+            "/robots.txt": 404,
+            "/sitemap.xml": 404,
+        }
         self.calls: list[str] = []
         self.active = self.peak = 0
 

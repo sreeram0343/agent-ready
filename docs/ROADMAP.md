@@ -54,3 +54,11 @@ the corresponding need appears.
 - [x] Connect live scans and verify end-to-end behavior in a browser.
 - [x] Publish the scanner on a free host and the frontend on Vercel.
 - [x] Verify public live scans and document the deployment and limitations.
+
+## 7. Evidence-based evaluation
+
+- [x] Configurable page budgets, breadth-first sitemap discovery and partial coverage reports.
+- [ ] Add bounded rendering and representative sampling.
+- [ ] Classify sites and verify read-only retrieval tasks against observed evidence.
+- [ ] Report adaptive scores, limitations, coverage and recommendations.
+- [ ] Evaluate labeled development and held-out cases and check the complete flow.

@@ -39,7 +39,13 @@ Do not include secrets in paths. Hosting providers may retain request metadata.
 
 The single process admits 60 attempts and six scan starts per minute,
 two per target host, with two active slots. Limits reset on restart.
-Requests are limited to 8 KiB and scans to three pages and 30 seconds.
+Requests are limited to 8 KiB and public scans to 30 seconds.
+`MAX_PAGES=unlimited` removes the page count cutoff. Numeric budgets (1–100)
+count attempts, excluding robots and sitemap requests. A crawl stops after a
+batch reaches 32 MiB of page bodies or 4 MiB of estimated URL storage.
+Sitemap traversal allows 16 XML documents. External paths and queries are
+withheld. Redirect hops are not separate page attempts. Discovered equals
+attempted plus skipped. Check stop_reason and warnings before interpreting a score.
 Watch for HTTP 429, slow starts, provider quota notices and errors in the
 stream even on HTTP 200. Suspend scanning before exceeding free allowances.
 Add shared admission control and network-level egress restrictions before
