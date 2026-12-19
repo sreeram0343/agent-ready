@@ -8,7 +8,7 @@ the corresponding need appears.
 - [x] Package the project under `src/` with Python 3.11+ and an entry point.
 - [x] Configure settings, logging and application exceptions.
 - [x] Establish pytest regression tests, Ruff checks and contributor instructions.
-- [ ] Validate and normalize website URLs offline with tested failure cases.
+- [x] Validate and normalize website URLs offline with tested failure cases.
 
 ## 2. Website discovery
 
