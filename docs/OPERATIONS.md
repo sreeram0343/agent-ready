@@ -2,13 +2,48 @@
 
 ## Public viewer
 
-[Open the report viewer](https://sreeram0343.github.io/agent-ready/).
-GitHub Pages serves three static files over HTTPS. The report viewer shares
-the dashboard component with the operator app, but has no token prompt, API
-proxy, crawler or database access. Its content security policy disallows
-network connections from scripts. Browser checks exercise the two synthetic
-scans and a local import. A report file is processed in memory. Avoid
-opening sensitive files on shared machines or with untrusted extensions.
+[Vercel production](https://agentready-sreeram.vercel.app/) and the
+[Pages mirror](https://sreeram0343.github.io/agent-ready/) serve the same
+three-file React build. The script can connect only to the configured scanner.
+Files opened via **Open report** stay in memory. Avoid opening sensitive
+reports on shared machines. Only submit public addresses with permission.
+Do not include secrets in paths. Hosting providers may retain request metadata.
+
+### Release procedure
+
+1. Run the local checks below and review the GitHub Actions results.
+2. For backend changes, deploy the tested commit to the existing Render Free
+   Python web service `agentready-scanner` manually. Use `pip install .`,
+   Python 3.13.11, `ENVIRONMENT=production` and
+   `PUBLIC_ORIGINS=https://agentready-sreeram.vercel.app,https://sreeram0343.github.io`.
+   Keep auto-deploy disabled. Start one worker with this command.
+
+   ```sh
+   uvicorn agentready.public:create_public_app --factory --host 0.0.0.0 --port $PORT --workers 1 --no-access-log --no-proxy-headers --limit-concurrency 32
+   ```
+
+3. Check [liveness](https://agentready-scanner-ot4y.onrender.com/health/live)
+   for HTTP 200 and status ok. Allow time for a cold start.
+4. Deploy the tested GitHub revision to the Vercel Hobby project
+   `agentready-sreeram` as a static site. Set root to `web`, framework to
+   Other, install to `npm ci`, build to `npm run build:public`, output to
+   `dist` and production `PUBLIC_SCAN_ORIGIN` to
+   `https://agentready-scanner-ot4y.onrender.com`. Use the Git commit SHA
+   provided by Vercel. Never publish the private Next.js app here.
+5. Run the live check below. It verifies the revision, opens local sample
+   reports, exercises error states and sends one real scan of the Pages
+   mirror. For rollback, redeploy the previous compatible revision on each
+   affected host and repeat verification. Pages follows main independently.
+
+### Capacity
+
+The single process admits 60 attempts and six scan starts per minute,
+two per target host, with two active slots. Limits reset on restart.
+Requests are limited to 8 KiB and scans to three pages and 30 seconds.
+Watch for HTTP 429, slow starts, provider quota notices and errors in the
+stream even on HTTP 200. Suspend scanning before exceeding free allowances.
+Add shared admission control and network-level egress restrictions before
+scaling beyond this demo. Do not attach a payment method or enable overages.
 
 The repository's Pages source is GitHub Actions. A push to main or a manual
 run on main publishes the exact tested artifact only after Python, dashboard,
@@ -24,18 +59,17 @@ npm.cmd --prefix web run build:public
 python scripts/check_public.py
 ```
 
-To verify the live deployment after the [workflow](https://github.com/sreeram0343/agent-ready/actions/workflows/verify.yml)
-finishes, use the exact deployed commit, for example
+To verify Vercel, use its deployed revision, which may differ from HEAD.
 
 ```powershell
-python scripts/check_public.py --live --revision (git rev-parse HEAD)
+python scripts/check_public.py --live --revision 229f31dbb921f3f40e712300da839d167641d3a2
 ```
 
 If publication fails, inspect the failed job and the site's revision before
 retrying. A preflight failure leaves the previous deployment in place. A
 post-deployment check can fail after a release is already visible. To roll
 back, revert the faulty change in a reviewed commit on main and wait for
-all checks to run again. Verify that new commit with the live command.
+all checks to run again. Check the Pages revision meta tag against the new commit.
 This process never changes the operator database.
 
 ## Private operator stack

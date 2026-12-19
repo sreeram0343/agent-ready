@@ -102,3 +102,20 @@ report component and synthetic data. Its entry point has no dependency on
 the operator page or server routes. The build checks the source allowlist
 and attaches SHA-384 integrity hashes to both assets. See the
 [public deployment guide](OPERATIONS.md#public-viewer) for verification.
+
+## Public scanning
+
+The browser posts an approved URL directly to the Render FastAPI factory
+in `agentready.public`. Its only other route is a liveness check. The
+operator stack, bearer tokens, storage, browser automation and model providers
+stay outside this request path. The shared crawler emits policy, download and
+parse events into a per-request async queue. StreamingResponse sends newline-
+delimited JSON, ending in a score from the shared summarizer or a safe error.
+Closing the stream cancels the crawl. The client decodes UTF-8 across chunks,
+buffers incomplete lines and never substitutes a sample for a failed scan.
+
+CORS limits browser origins. Non-browser clients can supply arbitrary Origin
+headers, so admission limits apply independently. DNS and connection checks
+remain in the shared fetcher. The target validator additionally rejects IP
+literals, custom ports and queries at entry. Public scans honor robots rules
+and use the same-origin boundary for traversal and redirects.

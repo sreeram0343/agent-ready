@@ -1,6 +1,6 @@
 # AgentReady
 
-[Open the live report viewer](https://sreeram0343.github.io/agent-ready/) · [Deployment guide](docs/OPERATIONS.md)
+[Analyze a website](https://agentready-sreeram.vercel.app/) · [Deployment guide](docs/OPERATIONS.md)
 
 [![Verify AgentReady](https://github.com/sreeram0343/agent-ready/actions/workflows/verify.yml/badge.svg)](https://github.com/sreeram0343/agent-ready/actions/workflows/verify.yml)
 
@@ -11,9 +11,17 @@ tests whether browser tasks actually reach their intended destinations.
 
 ![Synthetic report showing score change, priority fixes and page evidence](docs/dashboard.png)
 
-## Use the public viewer
+## Use the public scanner
 
-Explore both Atlas snapshots or choose **Open report** to inspect an
+Enter a website you have permission to test and choose **Analyze**.
+Use the final address, including the correct hostname and trailing slash.
+Omit private paths, query parameters, credentials and custom ports.
+The free scanner checks robots.txt and reads static HTML on up to three
+same-origin pages. The first request after inactivity may take a minute.
+Select a score bar for context, expand a fix for affected paths, or select
+a page to review its evidence.
+
+Choose **View demo report** to explore both synthetic Atlas snapshots or choose **Open report** to inspect an
 AgentReady CLI report in your browser. To generate a report after Python
 setup, run the following from the repository root for a site you have
 permission to scan.
@@ -26,7 +34,7 @@ $url = Read-Host "Approved public website URL"
 The viewer accepts UTF-8 JSON up to 5 MiB with at least one scored page.
 It uses the file's modification date and displays one imported report at
 a time. Close the report to return to the examples. The file stays in the
-browser. Live scanning and stored history run separately in the private
+browser. Persistent history requires the private
 [operator stack](docs/OPERATIONS.md#private-operator-stack).
 
 ## Try the operator dashboard locally

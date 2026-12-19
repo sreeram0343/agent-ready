@@ -53,4 +53,4 @@ the corresponding need appears.
 - [x] Redesign the interface and reports for light and dark screens.
 - [x] Connect live scans and verify end-to-end behavior in a browser.
 - [x] Publish the scanner on a free host and the frontend on Vercel.
-- [ ] Verify public live scans and document the deployment and limitations.
+- [x] Verify public live scans and document the deployment and limitations.
