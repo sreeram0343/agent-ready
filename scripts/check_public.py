@@ -23,6 +23,18 @@ async def verify(url: str, revision: str) -> None:
     for item in report["pages"]:
         item["url"] = "https://local.example" + item["path"] + "?key=private-marker"
     async with browser_session() as browser:
+        # Verify agents without a JS runtime can still discover the product.
+        static = await browser.new_page(java_script_enabled=False)
+        await static.goto(url + "?release=" + revision)
+        assert await static.locator("main h1").count() == 1
+        assert (
+            await static.locator("link[rel=canonical]").get_attribute("href")
+            == PUBLIC_URL
+        )
+        await static.get_by_role(
+            "link", name="Analyze a website with the AgentReady CLI"
+        ).wait_for()
+        await static.close()
         for width in (1280, 375):
             page = await browser.new_page(viewport={"width": width, "height": 900})
             page.set_default_timeout(15000)
@@ -39,6 +51,7 @@ async def verify(url: str, revision: str) -> None:
                 await page.locator('meta[name="revision"]').get_attribute("content")
                 == revision
             )
+            await page.get_by_label("Website URL").wait_for()
             await page.get_by_text("Is your website ready for AI?").wait_for()
             capture = os.getenv("CAPTURE_PUBLIC") == "1"
             if capture:

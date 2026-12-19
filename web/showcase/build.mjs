@@ -85,8 +85,16 @@ await writeFile(
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="revision" content="${revision}">
 <meta name="description" content="Find out how AI agents discover and understand your website. Analyze public pages and get prioritized fixes.">
+<link rel="canonical" href="https://agentready-sreeram.vercel.app/">
 <title>AgentReady · AI website readiness</title>
 <link rel="stylesheet" href="./report.css?v=${revision}" integrity="${css}">
 <script defer src="./report.js?v=${revision}" integrity="${js}"></script>
-</head><body><div id="app"></div><noscript>Enable JavaScript to view the interactive report.</noscript></body></html>`,
+</head><body><div id="app">
+<main class="frame py-9">
+<h1>Is your website ready for AI?</h1>
+<p class="my-4">AgentReady checks up to three public pages for discoverability and semantic HTML. Review evidence and prioritize fixes for your site.</p>
+<noscript>Enable JavaScript to scan or open a report.</noscript>
+<a class="underline" href="https://github.com/sreeram0343/agent-ready#website-discovery">Analyze a website with the AgentReady CLI</a>
+</main>
+</div></body></html>`,
 );
