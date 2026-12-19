@@ -45,7 +45,9 @@ class CrawlReport(BaseModel):
         return len(self.failures)
 
 
-async def crawl(start: str, fetcher: Fetcher) -> CrawlReport:
+async def crawl(
+    start: str, fetcher: Fetcher, *, progress: Callable[[str], None] | None = None
+) -> CrawlReport:
     """Crawl an approved origin using a caller-managed client."""
     seed = str(httpx.URL(validate_url(start)))
     origin = urlsplit(seed)[:2]
@@ -68,6 +70,8 @@ async def crawl(start: str, fetcher: Fetcher) -> CrawlReport:
         text = ""
 
     rules = Protego.parse(text)
+    if progress:
+        progress("policy_checked")
     delay = rules.crawl_delay(USER_AGENT) or 0
     rate = rules.request_rate(USER_AGENT)
     if rate:
@@ -104,8 +108,13 @@ async def crawl(start: str, fetcher: Fetcher) -> CrawlReport:
     async def visit(url: str) -> Page | Failure:
         try:
             doc = await fetcher.fetch(url, allowed=permit)
+            if progress:
+                progress("downloaded")
             # Parsing is synchronous. Keep it off the event loop during other reads.
-            return await asyncio.to_thread(parse_html, doc.body, doc.url, doc.charset)
+            parsed = await asyncio.to_thread(parse_html, doc.body, doc.url, doc.charset)
+            if progress:
+                progress("parsed")
+            return parsed
         except (AgentReadyError, ValueError, httpx.InvalidURL) as exc:
             logger.debug("Page failed (%s)", type(exc).__name__)
             return Failure(

@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     api_token: SecretStr | None = None
     approved_origins: str = ""
+    public_origins: str = "http://127.0.0.1:3000,http://localhost:3000"
     scans_per_minute: int = Field(default=6, ge=1, le=120)
     reads_per_minute: int = Field(default=120, ge=1, le=3000)
 

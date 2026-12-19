@@ -46,3 +46,11 @@ the corresponding need appears.
 - [x] Build and test a separate public report viewer without operator access.
 - [x] Deploy the viewer over HTTPS after CI and verify the live release.
 - [x] Document the public URL, trust boundaries, monitoring and rollback.
+
+## 6. Public scanning and product design
+
+- [x] Isolate a bounded, stateless scan API and stream observed progress.
+- [ ] Redesign the interface and reports for light and dark screens.
+- [ ] Connect live scans and verify end-to-end behavior in a browser.
+- [ ] Publish the scanner on a free host and the frontend on Vercel.
+- [ ] Verify public live scans and document the deployment and limitations.
