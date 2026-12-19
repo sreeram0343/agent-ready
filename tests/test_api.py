@@ -1,5 +1,6 @@
 """Exercise scans through ASGI, mocked websites and a real temporary schema."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -86,6 +87,7 @@ async def test_lifecycle(client: AsyncClient, site: "Site") -> None:
 
 async def test_auth(client: AsyncClient) -> None:
     client.headers.clear()
+    assert (await client.post("/jobs", json={})).status_code == 401
     assert (await client.get("/health/live")).status_code == 200
     assert (await client.get("/health/ready")).status_code == 200
     assert (await client.get("/scans")).status_code == 401
@@ -178,3 +180,41 @@ async def test_production(settings: Settings) -> None:
     settings.debug = True
     with pytest.raises(ValueError, match="DEBUG"):
         create_app(settings)
+
+
+async def test_background_persistence(client: AsyncClient, site: "Site") -> None:
+    site.routes["/"] = (
+        "<h1>Public guide to setting up an isolated development environment</h1>"
+    )
+    response = await client.post("/jobs", json={"url": "https://site.example"})
+    assert response.status_code == 202
+    path = "/jobs/" + response.json()["id"]
+    async with asyncio.timeout(10):
+        while (job := (await client.get(path)).json())["state"] in {
+            "running",
+            "saving",
+        }:
+            await asyncio.sleep(0.1)
+    assert job["state"] == "completed"
+    assert (await client.get("/scans/" + job["scan_id"])).json()["report"][
+        "evaluation"
+    ]["version"] == "2.0"
+    assert (await client.delete(path)).status_code == 409
+
+
+async def test_cancel_worker(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    event = asyncio.Event()
+
+    async def wait(*args, **kwargs):
+        await event.wait()
+
+    monkeypatch.setattr("agentready.api.crawl", wait)
+    request = {"url": "https://site.example"}
+    response = await client.post("/jobs", json=request)
+    path = "/jobs/" + response.json()["id"]
+    assert (await client.post("/scans", json=request)).status_code == 429
+    assert (await client.delete(path)).json()["state"] == "cancelled"
+    assert (await client.get(path)).json()["state"] == "cancelled"
+    assert (await client.get("/scans")).json() == []

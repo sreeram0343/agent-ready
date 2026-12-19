@@ -6,8 +6,9 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from secrets import compare_digest
 from time import monotonic
+from typing import Literal
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -34,6 +35,15 @@ logger = get_logger(__name__)
 class ScanRequest(BaseModel, extra="forbid"):
     url: str = Field(min_length=1, max_length=2048)
     max_pages: int | None = Field(default=None, ge=1, le=100, strict=True)
+
+
+class Job(BaseModel):
+    """Short-lived worker status. A finished result lives in the scan database."""
+
+    id: UUID = Field(default_factory=uuid4)
+    state: Literal["running", "saving", "completed", "failed", "cancelled"] = "running"
+    scan_id: UUID | None = None
+    error: str | None = None
 
 
 class Summary(BaseModel):
@@ -122,6 +132,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     }
     engine = storage.database(config)
     busy = asyncio.Lock()
+    jobs: dict[UUID, Job] = {}
+    workers: dict[UUID, asyncio.Task[None]] = {}
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -129,6 +141,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            for key, worker in workers.items():
+                if jobs[key].state == "running":
+                    worker.cancel()
+            await asyncio.gather(*workers.values(), return_exceptions=True)
             engine.dispose()
 
     app = FastAPI(
@@ -247,8 +263,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "Scan not found.")
         return Snapshot.model_validate(row)
 
-    @app.post("/scans", status_code=201)
-    async def scan(payload: ScanRequest) -> Snapshot:
+    def validated(payload: ScanRequest) -> tuple[str, int | None]:
         try:
             url = origin(payload.url)
         except (AgentReadyError, ValueError):
@@ -262,9 +277,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             and budget > config.max_pages
         ):
             raise HTTPException(422, "Page limit exceeds server budget.")
-        # Scans finish within the request. Reject overlap instead of growing an unbounded queue.
-        if busy.locked():
+        if busy.locked() or workers:
             raise HTTPException(429, "Scan already running.")
+        return url, budget
+
+    async def execute(url: str, budget: int | None, job: Job | None = None) -> Snapshot:
         async with busy:
             try:
                 async with (
@@ -278,9 +295,61 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except AgentReadyError:
                 raise HTTPException(502, "Unable to verify website policy.") from None
             # Keep blocking database work off the event loop and outside network I/O.
+            if job:
+                job.state = "saving"
             key = await asyncio.to_thread(
                 storage.save_scan, engine, url, report.model_dump(mode="json")
             )
             return await asyncio.to_thread(detail, key)
+
+    @app.post("/scans", status_code=201)
+    async def scan(payload: ScanRequest) -> Snapshot:
+        return await execute(*validated(payload))
+
+    async def run(job: Job, url: str, budget: int | None) -> None:
+        try:
+            snapshot = await execute(url, budget, job)
+            job.scan_id = snapshot.id
+            job.state = "completed"
+        except asyncio.CancelledError:
+            job.state = "cancelled"
+            raise
+        except Exception as exc:
+            job.state = "failed"
+            job.error = (
+                exc.detail if isinstance(exc, HTTPException) else "Scan worker failed."
+            )
+        finally:
+            logger.info("scan_job id=%s state=%s", job.id, job.state)
+
+    @app.post("/jobs", status_code=202)
+    async def submit(payload: ScanRequest) -> Job:
+        """Reserve capacity before yielding so two submissions cannot race."""
+        url, budget = validated(payload)
+        job = Job()
+        if len(jobs) >= 100:
+            del jobs[next(iter(jobs))]
+        jobs[job.id] = job
+        worker = asyncio.create_task(run(job, url, budget))
+        workers[job.id] = worker
+        worker.add_done_callback(lambda _: workers.pop(job.id, None))
+        return job
+
+    @app.get("/jobs/{key}")
+    async def status(key: UUID) -> Job:
+        if key not in jobs:
+            raise HTTPException(404, "Job not found.")
+        return jobs[key]
+
+    @app.delete("/jobs/{key}")
+    async def cancel(key: UUID) -> Job:
+        job = await status(key)
+        if job.state != "running":
+            raise HTTPException(409, "Job is no longer cancellable.")
+        job.state = "cancelled"
+        worker = workers[key]
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+        return job
 
     return app
