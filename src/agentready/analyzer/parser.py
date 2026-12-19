@@ -3,9 +3,9 @@
 from collections import Counter
 from urllib.parse import urljoin
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 from bs4.exceptions import ParserRejectedMarkup
-from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 
 from agentready.analyzer.validator import validate_url
 from agentready.core.exceptions import HTMLParsingError, InvalidURLError
@@ -62,6 +62,14 @@ class Page(BaseModel):
     buttons: list[str]
     semantic_elements: dict[str, int]
     structured_data: list[JsonValue]
+    # Transient retrieval context must not leak into reports or stored snapshots.
+    passages: list[str] = Field(default_factory=list, exclude=True)
+    scripts: list[str] = Field(default_factory=list, exclude=True)
+    scripted: bool = False
+    static_chars: int | None = None
+    unnamed_controls: int = 0
+    control_count: int = 0
+    jsonld_blocks: int = 0
 
 
 def _resolve(base: str, value: str | None) -> str | None:
@@ -106,7 +114,44 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
             # A broken JSON-LD block should not discard the rest of the page.
             continue
 
+    controls = soup.select('button, input:not([type="hidden"]), select, textarea')
+    labels = {label.get("for") for label in soup.select("label[for]") if _text(label)}
+    unnamed = sum(
+        not (
+            node.get("aria-label")
+            or node.get("aria-labelledby")
+            or node.get("id") in labels
+            or node.find_parent("label")
+            or (node.name == "button" and _text(node))
+            or (node.get("type") in {"submit", "button"} and node.get("value"))
+        )
+        for node in controls
+    )
+    scripts = soup.select('script:not([type="application/ld+json" i])')
+    base_body = soup.body or soup
+    passages = []
+    for node in base_body.find_all(string=True):
+        if len(passages) >= 300:
+            break
+        if (
+            type(node) is not NavigableString
+            or node.find_parent(["script", "style", "template", "noscript", "head"])
+            or node.find_parent(hidden=True)
+            or node.find_parent(attrs={"aria-hidden": "true"})
+        ):
+            continue
+        value = " ".join(node.split())[:400]
+        if value:
+            passages.append(value)
     return Page(
+        passages=passages,
+        scripted=bool(scripts),
+        scripts=[
+            target for tag in scripts if (target := _resolve(base, tag.get("src")))
+        ][:6],
+        unnamed_controls=unnamed,
+        control_count=len(controls),
+        jsonld_blocks=len(soup.select('script[type="application/ld+json" i]')),
         url=url,
         title=_text(soup.title) if soup.title else None,
         description=description.get("content") if description else None,

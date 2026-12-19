@@ -6,15 +6,22 @@ from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import httpx
+from playwright.async_api import Error as BrowserError
 from protego import Protego
 from pydantic import BaseModel, Field, computed_field
 
-from agentready.analyzer.fetcher import USER_AGENT, Fetcher
+from agentready.analyzer.fetcher import USER_AGENT, Document, Fetcher
 from agentready.analyzer.parser import Page, parse_html
+from agentready.analyzer.render import replay
 from agentready.analyzer.sitemap import sitemap_pages
 from agentready.analyzer.validator import validate_url
-from agentready.core.exceptions import AgentReadyError, WebsiteFetchError
+from agentready.core.exceptions import (
+    AgentReadyError,
+    WebsiteFetchError,
+    WebsiteTimeoutError,
+)
 from agentready.core.logger import get_logger
+from agentready.evaluation.navigation import browser_session
 
 logger = get_logger(__name__)
 
@@ -47,6 +54,7 @@ class CrawlReport(BaseModel):
     urls: list[Outcome] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     stop_reason: str = "frontier_exhausted"
+    retries: int = 0
 
     @computed_field
     @property
@@ -169,14 +177,71 @@ async def crawl(
         requested.add(url)
         return True
 
+    # The cache belongs to this crawl only. Never reuse script bytes across scans.
+    assets: dict[str, bytes] = {}
+    render_budget = settings.render_pages
+
+    async def render(doc: Document, page: Page) -> Page:
+        nonlocal render_budget
+        if not page.scripted or not render_budget:
+            return page
+        render_budget -= 1
+        try:
+            selected = {}
+            for script in page.scripts:
+                if script not in assets:
+                    if len(assets) >= 12:
+                        report.warnings.append("script_budget")
+                        break
+                    try:
+                        asset = await fetcher.fetch(
+                            script, script=True, allowed=permitted_path
+                        )
+                        assets[script] = asset.body
+                    except WebsiteFetchError as exc:
+                        report.warnings.append("script_unavailable")
+                        if exc.rate_limited:
+                            report.stop_reason = "rate_limited"
+                            return page
+                        continue
+                selected[script] = assets[script]
+            async with browser_session(sandbox=True) as browser:
+                rendered = await replay(
+                    browser, doc, selected, settings.max_response_bytes
+                )
+            rendered.static_chars = sum(map(len, page.passages))
+            rendered.scripted = True
+            if not rendered.passages and page.passages:
+                report.warnings.append("empty_render")
+                return page
+            return rendered
+        except (BrowserError, AgentReadyError, TimeoutError, ValueError):
+            report.warnings.append("render_unavailable")
+            return page
+
     async def visit(url: str) -> Page | Failure:
         nonlocal remaining_bytes
         try:
-            doc = await fetcher.fetch(url, allowed=permit)
+            try:
+                doc = await fetcher.fetch(url, allowed=permit)
+            except WebsiteFetchError as exc:
+                if exc.rate_limited or not (
+                    isinstance(exc, WebsiteTimeoutError)
+                    or exc.status_code in {502, 503, 504}
+                ):
+                    raise
+                # One retry inside the original attempt, with fresh DNS and robots checks.
+                await asyncio.sleep(0.25)
+                if report.stop_reason == "rate_limited":
+                    raise
+                report.retries += 1
+                requested.discard(url)
+                doc = await fetcher.fetch(url, allowed=permit)
             remaining_bytes -= len(doc.body)
             if progress:
                 progress("downloaded")
             parsed = await asyncio.to_thread(parse_html, doc.body, doc.url, doc.charset)
+            parsed = await render(doc, parsed)
             if progress:
                 progress("parsed")
             return parsed
@@ -221,10 +286,23 @@ async def crawl(
         if not frontier:
             report.stop_reason = "robots_denied"
             return
-        width = 1 if delay else settings.max_concurrency
+        width = 1 if delay or render_budget else settings.max_concurrency
         while frontier:
             # Only the current depth is eligible, even if a batch has spare capacity.
             level = len(frontier)
+            if settings.max_pages and level > settings.max_pages - report.attempted:
+                # A finite budget samples one path per section before taking siblings.
+                sections: dict[str, deque[str]] = {}
+                for link in frontier:
+                    section = urlsplit(link).path.split("/")[1]
+                    sections.setdefault(section, deque()).append(link)
+                frontier.clear()
+                active = deque(sections.values())
+                while active:
+                    group = active.popleft()
+                    frontier.append(group.popleft())
+                    if group:
+                        active.append(group)
             while level:
                 urls: list[str] = []
                 while level and len(urls) < width:

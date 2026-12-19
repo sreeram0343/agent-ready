@@ -48,7 +48,7 @@ class Run(BaseModel):
 
 
 @asynccontextmanager
-async def browser_session() -> AsyncIterator[Browser]:
+async def browser_session(*, sandbox: bool = False) -> AsyncIterator[Browser]:
     """Reuse the browser process, never a task's cookies or storage."""
     try:
         async with async_playwright() as engine:
@@ -56,7 +56,9 @@ async def browser_session() -> AsyncIterator[Browser]:
             channel = None
             if os.name == "nt" and not Path(engine.chromium.executable_path).exists():
                 channel = "msedge"
-            browser = await engine.chromium.launch(channel=channel, headless=True)
+            browser = await engine.chromium.launch(
+                channel=channel, headless=True, chromium_sandbox=sandbox
+            )
             try:
                 yield browser
             finally:

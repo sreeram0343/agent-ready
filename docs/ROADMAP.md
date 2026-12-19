@@ -58,7 +58,7 @@ the corresponding need appears.
 ## 7. Evidence-based evaluation
 
 - [x] Configurable page budgets, breadth-first sitemap discovery and partial coverage reports.
-- [ ] Add bounded rendering and representative sampling.
+- [x] Add bounded rendering and representative sampling.
 - [ ] Classify sites and verify read-only retrieval tasks against observed evidence.
 - [ ] Report adaptive scores, limitations, coverage and recommendations.
 - [ ] Evaluate labeled development and held-out cases and check the complete flow.
