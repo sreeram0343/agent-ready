@@ -37,7 +37,7 @@ There is no asynchronous job retry or multi-tenant isolation.
 | `GET /scans?limit=20&offset=0` | Retrieve newest summaries first, up to 100 per request. |
 | `GET /scans/{id}` | Read page paths, counts, scores and evidence by UUID. |
 | `GET /health/live`, `GET /health/ready` | Probe process and database readiness without credentials. |
-| `GET /docs` | Inspect FastAPI's generated schema. |
+| `GET /docs` | Inspect FastAPI's generated schema outside production. |
 
 Use an Authorization bearer header on all scan endpoints. The Next.js proxy
 forwards the operator's token to the configured API. The browser retains it
@@ -96,3 +96,9 @@ the demo, tests and builds the web app, and exercises the Docker stack in a
 disposable project. The deployment check verifies report retention after an
 API credential change and rollback. A destructive database restore and a
 public cloud deployment are outside the check.
+
+The public release is a separate static build. It imports the shared React
+report component and synthetic data. Its entry point has no dependency on
+the operator page or server routes. The build checks the source allowlist
+and attaches SHA-384 integrity hashes to both assets. See the
+[public deployment guide](OPERATIONS.md#public-viewer) for verification.

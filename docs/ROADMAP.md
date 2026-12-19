@@ -44,5 +44,5 @@ the corresponding need appears.
 - [x] Bound API traffic and request bodies, and restrict production diagnostics.
 - [x] Harden the operator dashboard proxy and browser response headers.
 - [x] Build and test a separate public report viewer without operator access.
-- [ ] Deploy the viewer over HTTPS after CI and verify the live release.
-- [ ] Document the public URL, trust boundaries, monitoring and rollback.
+- [x] Deploy the viewer over HTTPS after CI and verify the live release.
+- [x] Document the public URL, trust boundaries, monitoring and rollback.

@@ -1,9 +1,50 @@
-# Local deployment and recovery
+# Deployment and recovery
+
+## Public viewer
+
+[Open the report viewer](https://sreeram0343.github.io/agent-ready/).
+GitHub Pages serves three static files over HTTPS. The report viewer shares
+the dashboard component with the operator app, but has no token prompt, API
+proxy, crawler or database access. Its content security policy disallows
+network connections from scripts. Browser checks exercise the two synthetic
+scans and a local import. A report file is processed in memory. Avoid
+opening sensitive files on shared machines or with untrusted extensions.
+
+The repository's Pages source is GitHub Actions. A push to main or a manual
+run on main publishes the exact tested artifact only after Python, dashboard,
+Compose and public browser checks pass. Pull requests run checks without
+publishing. Only the publish job gets Pages write and OIDC permissions.
+The deployment job verifies the revision marker on the HTTPS site.
+
+To reproduce the preflight, install the Python project, Chromium and web
+dependencies as in the README. From the repository root in PowerShell run
+
+```powershell
+npm.cmd --prefix web run build:public
+python scripts/check_public.py
+```
+
+To verify the live deployment after the [workflow](https://github.com/sreeram0343/agent-ready/actions/workflows/verify.yml)
+finishes, use the exact deployed commit, for example
+
+```powershell
+python scripts/check_public.py --live --revision (git rev-parse HEAD)
+```
+
+If publication fails, inspect the failed job and the site's revision before
+retrying. A preflight failure leaves the previous deployment in place. A
+post-deployment check can fail after a release is already visible. To roll
+back, revert the faulty change in a reviewed commit on main and wait for
+all checks to run again. Verify that new commit with the live command.
+This process never changes the operator database.
+
+## Private operator stack
 
 Run from the repository root with Docker Compose v2 or later. The API and web
 ports bind to loopback. PostgreSQL is accessible only on the Compose network.
-Use a dedicated host or add TLS, access controls, rate limiting and outbound
-network policy before exposing this single-operator service to others.
+Keep this single-operator stack private. A separate public API deployment
+would need a managed host, TLS termination, shared admission controls,
+outbound network policy and an operator access policy.
 
 ## Start
 
@@ -43,11 +84,21 @@ docker compose logs --tail 50 api
 Liveness checks the process. Readiness queries the migrated table. Check the
 database container and migration logs if readiness returns 503. Request logs
 show the route template, HTTP status and duration. Investigate sustained 5xx
-responses. A 429 means another scan is running. One API worker handles one
+responses. A 429 with Retry-After means a rolling one-minute budget was
+exhausted. Defaults per process are six authenticated POST requests, 120
+authenticated reads and 30 authentication denials. Set SCANS_PER_MINUTE
+and READS_PER_MINUTE to adjust operator budgets. Invalid submissions count.
+Health checks bypass those budgets. A 429 without Retry-After means another
+scan is running. One API worker handles one
 scan at a time with a 90-second crawl deadline. Avoid scaling workers without
 a shared queue and limits. The API stores page paths and aggregate findings.
 Only scan public sites without sensitive paths. Set retention policy before
 long-running use. The dashboard shows at most the latest 100 snapshots.
+
+Both the API and the dashboard proxy limit JSON submissions to 8192 bytes.
+The production API disables documentation routes and rejects DEBUG=true.
+The web proxy accepts HTTPS origins or the built-in local HTTP endpoints
+on port 8000. It rejects redirects and returns no-store responses.
 
 Run `python scripts/check_stack.py` with the same RELEASE after building images
 to verify the stack in a fresh randomly named project. It uses generated

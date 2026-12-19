@@ -19,6 +19,7 @@ dist/
 *.egg-info/
 artifacts/
 reports/
+/report.json
 *.log
 node_modules/
 .next/
