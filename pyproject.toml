@@ -1,0 +1,24 @@
+# Defines how Python builds and installs our project.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+# Project metadata.
+[project]
+name = "agentready"
+version = "0.1.0"
+description = "AI-powered website readiness analyzer"
+readme = "README.md"
+requires-python = ">=3.11"
+
+# Runtime dependencies will be added as we build features.
+dependencies = []
+
+# Tell setuptools that our Python packages live inside src.
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+# Automatically discover packages inside src.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["agentready*"]
