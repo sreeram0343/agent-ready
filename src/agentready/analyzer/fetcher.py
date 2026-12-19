@@ -2,7 +2,7 @@
 
 import asyncio
 import socket
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from ipaddress import IPv6Address, ip_address, ip_network
 from types import TracebackType
@@ -21,6 +21,7 @@ from agentready.core.logger import get_logger
 
 logger = get_logger(__name__)
 USER_AGENT = "AgentReady"
+RequestPolicy = Callable[[str], Awaitable[bool]]
 _HTML = {"text/html", "application/xhtml+xml"}
 # Include transition ranges and special assignments across Python versions.
 _RESTRICTED = tuple(
@@ -139,7 +140,7 @@ class Fetcher:
         url: str,
         *,
         robots: bool = False,
-        allowed: Callable[[str], bool] | None = None,
+        allowed: RequestPolicy | None = None,
     ) -> Document:
         """Apply a total deadline across DNS, redirects and streamed reads."""
         try:
@@ -157,13 +158,13 @@ class Fetcher:
             raise WebsiteFetchError("Website request failed.") from None
 
     async def _request(
-        self, url: str, robots: bool, allowed: Callable[[str], bool] | None
+        self, url: str, robots: bool, allowed: RequestPolicy | None
     ) -> Document:
         visited: set[str] = set()
         while True:
             # Apply policy to the path HTTPX actually sends, including dot removal.
             url = str(httpx.URL(validate_url(url)))
-            if allowed is not None and not allowed(url):
+            if allowed is not None and not await allowed(url):
                 raise WebsiteFetchError("Destination rejected by crawl policy.")
             if url in visited or len(visited) > self.settings.max_redirects:
                 raise WebsiteFetchError("Redirect loop or limit exceeded.")

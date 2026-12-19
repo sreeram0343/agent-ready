@@ -16,7 +16,7 @@ the corresponding need appears.
       Check resolved destinations at connection time and on every redirect.
 - [x] Extract typed page metadata, navigation, forms, images, landmarks and
       JSON-LD from HTML, including malformed fixtures.
-- [ ] Bound breadth-first crawling by origin, robots rules, page budget and concurrency.
+- [x] Bound breadth-first crawling by origin, robots rules, page budget and concurrency.
 - [ ] Provide a discovery CLI with human-readable and JSON reports.
 - [ ] Score discoverability and semantic structure with evidence for each finding.
 
