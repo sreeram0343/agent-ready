@@ -12,7 +12,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 
 # Runtime dependencies will be added as we build features.
-dependencies = []
+dependencies = [
+    "pydantic-settings>=2.7,<3.0",
+]
 
 # Tell setuptools that our Python packages live inside src.
 [tool.setuptools]
