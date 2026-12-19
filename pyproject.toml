@@ -57,4 +57,4 @@ where = ["src"]
 include = ["agentready*"]
 
 [tool.setuptools.package-data]
-"agentready.evaluation" = ["suite.json"]
+"agentready.evaluation" = ["suite.json", "*.tsv"]

@@ -62,3 +62,4 @@ the corresponding need appears.
 - [ ] Classify sites and verify read-only retrieval tasks against observed evidence.
 - [ ] Report adaptive scores, limitations, coverage and recommendations.
 - [ ] Evaluate labeled development and held-out cases and check the complete flow.
+- [x] Freeze 40 development and 20 held-out synthetic HTML cases with explicit labels.

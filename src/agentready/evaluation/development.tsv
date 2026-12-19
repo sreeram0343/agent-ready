@@ -1,0 +1,40 @@
+commerce	price	$38	<h1>Shop ceramic mugs</h1><p>Price $38</p><button>Add to cart</button>
+commerce	availability	In stock	<title>Product catalog</title><h1>Outdoor shop</h1><p>In stock</p><a href="/cart">Cart</a>
+commerce	price	€19	<h1>Store</h1><p>Buy a linen scarf for €19</p><p>Free shipping</p>
+commerce	availability	-	<h1>Product details</h1><p>Price on request</p><button>Add to basket</button>
+documentation	install	pip install delta	<h1>API documentation</h1><h2>Installation</h2><code>pip install delta</code>
+documentation	install	npm install iris	<title>Docs</title><h1>Getting started</h1><pre>npm install iris</pre>
+documentation	install	cargo add tin	<h1>SDK guide</h1><p>Install the library</p><code>cargo add tin</code>
+documentation	install	-	<h1>API reference</h1><p>See documentation for endpoints.</p>
+portfolio	skills	Python and Rust	<h1>My portfolio</h1><p>Skills: Python and Rust</p><p>Selected projects</p>
+portfolio	project	River Atlas	<h1>Designer portfolio</h1><p>Project: River Atlas</p><a href="/cv">Resume</a>
+portfolio	skills	React, TypeScript	<h1>Software engineer</h1><p>Technical skills: React, TypeScript</p><p>My projects</p>
+portfolio	project	-	<h1>Photographer portfolio</h1><p>Selected work coming soon</p>
+education	course	Marine Biology	<h1>University admissions</h1><p>Course: Marine Biology</p>
+education	admission	High school diploma	<h1>College degree programs</h1><p>Admission requirements: High school diploma</p>
+education	course	Data Science	<h1>Campus courses</h1><p>University program: Data Science</p>
+education	admission	-	<h1>School of Arts</h1><p>Students can explore our courses and faculty.</p>
+saas	price	$12	<h1>Team collaboration software</h1><p>Pricing: $12 per month</p><button>Start free trial</button>
+saas	feature	Cloud sync	<h1>Platform features</h1><p>Feature: Cloud sync</p><p>Monthly subscription</p>
+saas	price	£45	<h1>Plans and pricing</h1><p>Pro £45 per user</p><p>Free trial</p>
+saas	price	-	<h1>Enterprise software</h1><p>Contact sales for pricing</p>
+news	date	2026-01-05	<h1>Latest news</h1><article>City council votes</article><time>2026-01-05</time>
+news	date	2025-10-04	<h1>Breaking headlines</h1><p>Published 2025-10-04 by a staff reporter</p>
+news	date	2026-02-21	<h1>World news</h1><p>Top stories</p><article>Published 2026-02-21</article>
+news	date	-	<h1>Local news</h1><p>Today's headlines from our newsroom</p>
+blog	date	2024-09-08	<h1>Personal blog</h1><article>My hiking journal</article><time>2024-09-08</time>
+blog	date	2025-03-11	<title>Travel blog</title><h1>Recent posts</h1><p>Posted 2025-03-11</p>
+blog	date	2023-12-03	<h1>Writing archive</h1><p>Essays and reflections</p><p>Published 2023-12-03</p>
+blog	date	-	<h1>My blog</h1><p>Subscribe to new posts</p>
+government	service	Renew a passport	<h1>Government services</h1><p>Service: Renew a passport</p>
+government	service	Building permits	<h1>City council</h1><p>Resident service: Building permits</p>
+government	service	Register to vote	<h1>Official public portal</h1><p>Service: Register to vote</p>
+government	service	-	<h1>Department of transport</h1><p>Public services for residents</p>
+corporate	industry	Logistics	<h1>About our company</h1><p>Industry: Logistics</p><p>Our leadership</p>
+corporate	industry	Manufacturing	<h1>Corporate overview</h1><p>Sector: Manufacturing</p><p>Investor relations</p>
+corporate	industry	Energy	<h1>About us</h1><p>Industry: Energy</p><p>Our company and careers</p>
+corporate	industry	-	<h1>Our company</h1><p>Leadership and annual reports</p>
+unknown	heading	-	<title>Loading</title><div id="app"></div><script src="/bundle.js"></script>
+unknown	heading	-	<h1>Access denied</h1><p>Verify you are human</p>
+unknown	heading	-	<body></body>
+unknown	heading	Sunset	<h1>Sunset</h1><p>Orange skies over the hills</p>
