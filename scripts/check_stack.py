@@ -42,7 +42,14 @@ def verify() -> None:
             assert client.get(api + "/health/live").status_code == 200
             assert client.get(api + "/health/ready").status_code == 200
             assert client.get(api + "/scans").status_code == 401
-            assert client.get(web).status_code == 200
+            dashboard = client.get(web)
+            assert dashboard.status_code == 200
+            assert dashboard.headers["x-frame-options"] == "DENY"
+            assert client.get(api + "/docs").status_code == 404
+            large = client.post(
+                web + "/api/scans", headers=headers, json={"url": "x" * 9000}
+            )
+            assert large.status_code == 413
             assert client.get(web + "/api/scans", headers=headers).json() == []
             assert (
                 client.post(

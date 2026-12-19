@@ -42,7 +42,7 @@ the corresponding need appears.
 ## 5. Production hardening and public deployment
 
 - [x] Bound API traffic and request bodies, and restrict production diagnostics.
-- [ ] Harden the operator dashboard proxy and browser response headers.
+- [x] Harden the operator dashboard proxy and browser response headers.
 - [ ] Build and test a separate public report viewer without operator access.
 - [ ] Deploy the viewer over HTTPS after CI and verify the live release.
 - [ ] Document the public URL, trust boundaries, monitoring and rollback.
