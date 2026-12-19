@@ -59,3 +59,16 @@ Each task gets a fresh offline browser context. The runner follows up to
 ten exact accessible link names on supplied HTML snapshots and verifies
 the destination path and visible heading. Scripts, live requests, popups
 from targeted links, downloads and form submissions are outside this workflow.
+
+Run `python -m agentready.evaluation` for the built-in benchmark or add
+`--json` for machine-readable outcomes. Use `--suite path/to/suite.json` to
+replay your own trusted local fixtures. Copy the format in
+[`suite.json`](src/agentready/evaluation/suite.json). Each case names the
+links to click from the start path (default `/`), destination path, expected
+heading and outcome label. Use non-sensitive identifiers and static HTML.
+
+Completion counts successful journeys. Label accuracy counts correct outcomes
+including intentional failures. The seven-case regression suite expects two
+successes and five distinct failures. Exit 0 means all labels agree, 1 means
+a mismatch and 2 indicates a setup or input problem. This small suite does
+not estimate performance across public websites.

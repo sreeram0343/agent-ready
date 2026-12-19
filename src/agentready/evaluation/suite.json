@@ -1,0 +1,82 @@
+{
+  "pages": {
+    "/": "<html lang=\"en\"><title>Docs</title><main><h1>Welcome</h1><a href=\"/guide\">Guide</a><a href=\"/contact\">Contact</a><a href=\"/help\">Help</a><a href=\"/guide\">Help</a><a href=\"https://external.invalid/\">Community</a></main>",
+    "/guide": "<title>Guide</title><main><h1>Guide</h1><a href=\"/install\">Install</a></main>",
+    "/contact": "<h1>Contact</h1>",
+    "/install": "<h1>Setup</h1>"
+  },
+  "cases": {
+    "contact": {
+      "task": {
+        "links": [
+          "Contact"
+        ],
+        "destination": "/contact",
+        "heading": "Contact"
+      },
+      "expected": "success"
+    },
+    "setup": {
+      "task": {
+        "links": [
+          "Guide",
+          "Install"
+        ],
+        "destination": "/install",
+        "heading": "Setup"
+      },
+      "expected": "success"
+    },
+    "hidden-path": {
+      "task": {
+        "links": [
+          "Guide",
+          "Download"
+        ],
+        "destination": "/install",
+        "heading": "Setup"
+      },
+      "expected": "missing_link"
+    },
+    "duplicate": {
+      "task": {
+        "links": [
+          "Help"
+        ],
+        "destination": "/guide",
+        "heading": "Guide"
+      },
+      "expected": "ambiguous_link"
+    },
+    "offsite": {
+      "task": {
+        "links": [
+          "Community"
+        ],
+        "destination": "/community",
+        "heading": "Community"
+      },
+      "expected": "blocked_target"
+    },
+    "misdirected": {
+      "task": {
+        "links": [
+          "Contact"
+        ],
+        "destination": "/guide",
+        "heading": "Guide"
+      },
+      "expected": "wrong_destination"
+    },
+    "heading": {
+      "task": {
+        "links": [
+          "Guide"
+        ],
+        "destination": "/guide",
+        "heading": "Manual"
+      },
+      "expected": "missing_heading"
+    }
+  }
+}
