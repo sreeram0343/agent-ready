@@ -5,8 +5,17 @@ import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
 
 // A separate entry point keeps the operator code and API routes out of the artifact.
-const revision = process.env.GITHUB_SHA || "local";
+const revision =
+  process.env.GITHUB_SHA || process.env.VERCEL_GIT_COMMIT_SHA || "local";
 if (!/^(local|[0-9a-f]{40})$/.test(revision)) throw Error("Invalid revision");
+const origin =
+  process.env.PUBLIC_SCAN_ORIGIN ??
+  "https://agentready-scanner-ot4y.onrender.com";
+if (
+  new URL(origin).origin !== origin ||
+  !/^https:\/\/[a-z0-9.-]+$/.test(origin)
+)
+  throw Error("Expected an HTTPS scanner origin");
 const result = await build({
   entryPoints: ["showcase/main.tsx"],
   bundle: true,
@@ -16,7 +25,10 @@ const result = await build({
   platform: "browser",
   jsx: "automatic",
   target: "es2022",
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: {
+    __SCAN_ORIGIN__: JSON.stringify(origin),
+    "process.env.NODE_ENV": '"production"',
+  },
 });
 const inputs = Object.keys(result.metafile.inputs);
 if (
@@ -26,6 +38,8 @@ if (
       ![
         "showcase/main.tsx",
         "showcase/import.ts",
+        "showcase/scan.ts",
+        "showcase/orbit.tsx",
         "app/report.ts",
         "app/brand.tsx",
         "app/dashboard.tsx",
@@ -36,7 +50,8 @@ if (
   throw Error("Unexpected public dependency");
 
 const style = await postcss([tailwind({ optimize: true })]).process(
-  await readFile("app/globals.css", "utf8"),
+  (await readFile("app/globals.css", "utf8")) +
+    (await readFile("showcase/site.css", "utf8")),
   { from: "app/globals.css" },
 );
 const font = await readFile(
@@ -65,12 +80,12 @@ await writeFile(
   `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '${js}'; style-src 'self' 'unsafe-inline'; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '${js}'; style-src 'self' 'unsafe-inline'; font-src data:; connect-src ${origin}; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="revision" content="${revision}">
-<meta name="description" content="Compare AgentReady scans and inspect evidence behind each website readiness score. Open reports locally in your browser.">
-<title>AgentReady · Website readiness reports</title>
+<meta name="description" content="Find out how AI agents discover and understand your website. Analyze public pages and get prioritized fixes.">
+<title>AgentReady · AI website readiness</title>
 <link rel="stylesheet" href="./report.css?v=${revision}" integrity="${css}">
 <script defer src="./report.js?v=${revision}" integrity="${js}"></script>
 </head><body><div id="app"></div><noscript>Enable JavaScript to view the interactive report.</noscript></body></html>`,

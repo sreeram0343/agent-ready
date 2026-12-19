@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -10,11 +11,12 @@ from threading import Thread
 
 from agentready.evaluation.navigation import browser_session
 
-PUBLIC_URL = "https://sreeram0343.github.io/agent-ready/"
+PUBLIC_URL = "https://agentready-sreeram.vercel.app/"
+TARGET = "https://sreeram0343.github.io/agent-ready/"
 
 
 async def verify(url: str, revision: str) -> None:
-    """Use a synthetic upload and verify that all interaction stays local."""
+    """Verify offline privacy before exercising the scanner separately."""
     report = json.loads(Path("web/app/demo.json").read_text(encoding="utf-8"))[0][
         "report"
     ]
@@ -37,7 +39,32 @@ async def verify(url: str, revision: str) -> None:
                 await page.locator('meta[name="revision"]').get_attribute("content")
                 == revision
             )
+            await page.get_by_text("Is your website ready for AI?").wait_for()
+            capture = os.getenv("CAPTURE_PUBLIC") == "1"
+            if capture:
+                await page.wait_for_timeout(900)
+                await page.screenshot(
+                    path=f"artifacts/home-{width}.png", full_page=True
+                )
+            await page.get_by_label("Dark mode").click()
+            if capture:
+                await page.screenshot(
+                    path=f"artifacts/dark-{width}.png", full_page=True
+                )
+            await page.get_by_label("Light mode").click()
+            await page.get_by_text("View demo report").click()
             await page.get_by_role("heading", name="atlas.example").wait_for()
+            if capture:
+                await page.wait_for_timeout(1100)
+                await page.screenshot(
+                    path=f"artifacts/report-{width}.png", full_page=True
+                )
+            await page.locator(".metric").last.click()
+            await page.get_by_text("Worth 50%", exact=False).wait_for()
+            await page.locator(".pageBars button").nth(1).click()
+            assert await page.get_by_label("Page path").input_value() == "1"
+            await page.locator("summary").nth(1).click()
+            await page.locator("details").nth(1).locator("li").first.wait_for()
             assert not await page.locator('input[type="password"]').count()
             assert await page.evaluate(
                 "document.documentElement.scrollWidth <= innerWidth"
@@ -64,6 +91,49 @@ async def verify(url: str, revision: str) -> None:
             await page.get_by_text("Close report").click()
             await page.get_by_role("heading", name="atlas.example").wait_for()
             assert not errors and not requests
+            await page.get_by_text("New scan").click()
+            field = page.get_by_label("Website URL")
+            button = page.get_by_role("button", name="Analyze", exact=True)
+            await field.fill("localhost")
+            await button.click()
+            await page.get_by_role("alert").wait_for()
+            await field.fill(TARGET)
+            pattern = "**/v1/analyze"
+
+            async def stalled(route):
+                await asyncio.sleep(1)
+                await route.abort()
+
+            await page.route(pattern, stalled)
+            await button.click()
+            await page.get_by_text("Cancel").click()
+            await page.unroute_all(behavior="wait")
+
+            async def throttled(route):
+                await route.fulfill(
+                    status=429, headers={"Access-Control-Allow-Origin": "*"}
+                )
+
+            await page.route(pattern, throttled)
+            await button.click()
+            await page.get_by_text("Scan limit", exact=False).wait_for()
+            await page.unroute(pattern)
+            if url == PUBLIC_URL and width == 1280:
+                await button.click()
+                await page.get_by_role("status").wait_for()
+                if capture:
+                    await page.screenshot(path="artifacts/scan.png", full_page=True)
+                await page.get_by_text("Live analysis", exact=False).wait_for(
+                    timeout=125000
+                )
+                await page.get_by_role(
+                    "heading", name="sreeram0343.github.io"
+                ).wait_for()
+                if capture:
+                    await page.wait_for_timeout(1100)
+                    await page.screenshot(path="artifacts/live.png", full_page=True)
+            await page.get_by_label("AgentReady home").click()
+            assert not errors
             await page.close()
             print(f"Verified {width}px, release {revision}")
 

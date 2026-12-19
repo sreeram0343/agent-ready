@@ -1,0 +1,235 @@
+.landing,
+.report {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+.landing {
+  background: var(--paper);
+}
+nav,
+.landing footer,
+.report footer {
+  padding: 25px clamp(18px, 4vw, 72px);
+  width: 100%;
+}
+.landing header {
+  border: 0;
+}
+.plain {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-weight: 500;
+}
+.outlineButton {
+  border-radius: 100px;
+  font-weight: 500;
+  padding: 9px 17px;
+}
+.hero {
+  flex: 1;
+  text-align: center;
+  padding: 0 5% 10vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+.hero > div {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.hero h1 {
+  font-weight: 550;
+  font-size: clamp(40px, 5vw, 82px);
+  letter-spacing: -0.069em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+.hero h1 + p {
+  font-size: clamp(16px, 1.45vw, 21px);
+  color: var(--muted);
+  letter-spacing: -0.022em;
+  margin: 18px auto 36px;
+  text-wrap: balance;
+}
+.hero form {
+  display: flex;
+  align-items: center;
+  width: min(100%, 633px);
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  margin: auto;
+  background: var(--paper);
+  box-shadow:
+    0 16px 50px #0000000b,
+    0 3px 10px #00000009,
+    0 0 0 5px var(--wash);
+  padding: 8px 8px 8px 22px;
+}
+.hero form:focus-within {
+  border-color: var(--muted);
+}
+.hero form > svg {
+  color: var(--muted);
+  flex: none;
+}
+.hero input {
+  min-width: 0;
+  flex: 1;
+  border: none;
+  outline: none;
+  font-size: 16px;
+}
+.hero input::placeholder {
+  color: var(--muted);
+}
+.hero form button {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  padding: 15px 24px;
+  border-radius: 13px;
+  font-weight: 500;
+}
+.hero [role="alert"] {
+  font-size: 14px;
+  margin-top: 22px;
+}
+.demo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  margin-top: 30px;
+}
+.demo:hover,
+footer a:hover {
+  color: var(--ink);
+  opacity: 1;
+}
+footer {
+  font-size: 13px;
+  margin-top: auto;
+}
+.orbit {
+  flex: none;
+  width: clamp(600px, 63vw, 950px);
+  max-width: none;
+  height: clamp(206px, 31vh, 350px);
+  margin-bottom: 4px;
+  overflow: visible;
+}
+.ribbon {
+  animation: float 6s ease-in-out infinite;
+}
+.busy .ribbon {
+  animation-duration: 1.8s;
+}
+.star {
+  transform-origin: 153px -82px;
+  animation: shine 4s ease-in-out infinite;
+}
+.dust {
+  fill: currentColor;
+  opacity: 0.24;
+  animation: drift 7s ease-in-out infinite;
+}
+.pulse {
+  width: 150px;
+  height: 3px;
+  background: var(--wash);
+  overflow: hidden;
+  margin: 20px auto;
+}
+.pulse:after {
+  content: "";
+  display: block;
+  width: 45%;
+  height: 100%;
+  background: var(--ink);
+  animation: scan 1.6s infinite alternate ease-in-out;
+}
+@keyframes float {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes shine {
+  50% {
+    transform: scale(0.73) rotate(8deg);
+  }
+}
+@keyframes drift {
+  50% {
+    transform: translateY(-19px);
+    opacity: 0.06;
+  }
+}
+@keyframes scan {
+  to {
+    transform: translateX(125%);
+  }
+}
+@media (max-width: 640px) {
+  nav {
+    padding-block: 17px;
+  }
+  nav .outlineButton {
+    font-size: 12px;
+    padding: 7px 10px;
+  }
+  nav > div {
+    gap: 8px;
+  }
+  nav .plain span {
+    font-size: 16px;
+    gap: 4px;
+  }
+  nav .plain svg {
+    width: 28px;
+  }
+  nav {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .hero {
+    padding-bottom: 6vh;
+  }
+  .hero h1 {
+    font-size: clamp(38px, 10vw, 50px);
+  }
+  .hero h1 + p {
+    margin: 16px auto 30px;
+  }
+  .hero form {
+    padding: 6px 6px 6px 12px;
+    border-radius: 17px;
+  }
+  .hero form button {
+    font-size: 14px;
+    padding: 13px;
+    gap: 5px;
+  }
+  .hero form > svg {
+    width: 17px;
+  }
+  .hero input {
+    padding-inline: 8px;
+  }
+  .hero input::placeholder {
+    font-size: 14px;
+  }
+  .landing footer,
+  .report footer {
+    justify-content: center;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit *,
+  .pulse:after {
+    animation: none;
+  }
+}

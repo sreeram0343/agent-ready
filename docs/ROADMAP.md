@@ -50,7 +50,7 @@ the corresponding need appears.
 ## 6. Public scanning and product design
 
 - [x] Isolate a bounded, stateless scan API and stream observed progress.
-- [ ] Redesign the interface and reports for light and dark screens.
+- [x] Redesign the interface and reports for light and dark screens.
 - [ ] Connect live scans and verify end-to-end behavior in a browser.
 - [ ] Publish the scanner on a free host and the frontend on Vercel.
 - [ ] Verify public live scans and document the deployment and limitations.

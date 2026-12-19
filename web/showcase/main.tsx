@@ -6,17 +6,81 @@ import demo from "../app/demo.json";
 import type { Scan } from "../app/report";
 import { importReport } from "./import";
 
+import { motion, MotionConfig } from "framer-motion";
+import { Orbit } from "./orbit";
+import { readScan, ScanError } from "./scan";
+
+declare const __SCAN_ORIGIN__: string;
+const repo = "https://github.com/sreeram0343/agent-ready";
+
 function Showcase() {
-  const [current, setCurrent] = useState<Scan>(demo[0]);
+  const [current, setCurrent] = useState<Scan | null>(null);
   const [error, setError] = useState("");
+  const [value, setValue] = useState("");
+  const [status, setStatus] = useState("");
+  const controller = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const local = current.id === "local";
+  const sample = demo.some((item) => item.id === current?.id);
+  const local = current?.id === "local";
+  function show(scan: Scan | null) {
+    controller.current?.abort();
+    controller.current = null;
+    setCurrent(scan);
+    setStatus("");
+    setError("");
+    window.scrollTo(0, 0);
+  }
+  async function analyze() {
+    const input = value.trim();
+    const url = /^https?:\/\//i.test(input) ? input : "https://" + input;
+    if (
+      !URL.canParse(url) ||
+      !new URL(url).hostname.includes(".") ||
+      /[?#@\\\s]/.test(input) ||
+      new URL(url).port
+    ) {
+      setError(
+        "Enter a public website address without credentials, parameters or custom ports.",
+      );
+      return;
+    }
+    const task = new AbortController();
+    controller.current = task;
+    setError("");
+    setStatus("Connecting to scanner");
+    const timer = setTimeout(() => task.abort(), 120000);
+    try {
+      const response = await fetch(__SCAN_ORIGIN__ + "/v1/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+        credentials: "omit",
+        redirect: "error",
+        signal: task.signal,
+      });
+      const scan = await readScan(response, (msg) => {
+        if (controller.current === task) setStatus(msg);
+      });
+      if (controller.current === task) show(scan);
+    } catch (err) {
+      if (controller.current === task) {
+        show(null);
+        setError(
+          err instanceof ScanError
+            ? err.message
+            : "Could not reach the scanner. Please try again.",
+        );
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   async function open(file?: File) {
     if (!file) return;
     setError("");
     try {
       if (file.size > 5 * 1024 * 1024) throw Error();
-      setCurrent(importReport(await file.text(), file.lastModified));
+      show(importReport(await file.text(), file.lastModified));
     } catch {
       setError(
         "Choose a UTF-8 AgentReady CLI JSON report with scored pages, up to 5 MiB.",
@@ -25,72 +89,189 @@ function Showcase() {
   }
 
   return (
-    <>
-      <header>
-        <div className="frame flex items-center gap-3 py-4">
-          <Brand />
-          <a
-            className="ml-auto text-sm  underline"
-            href="https://github.com/sreeram0343/agent-ready"
+    <MotionConfig reducedMotion="user">
+      <div className={current ? "report" : "landing"}>
+        <header>
+          <nav className="flex items-center justify-between">
+            <button
+              className="plain flex"
+              aria-label="AgentReady home"
+              onClick={() => show(null)}
+            >
+              <Brand />
+            </button>
+            <div className="flex items-center gap-3 sm:gap-6">
+              <input
+                hidden
+                ref={picker}
+                disabled={!!status}
+                type="file"
+                accept=".json,application/json"
+                aria-label="CLI report"
+                onChange={(e) => {
+                  void open(e.currentTarget.files?.[0]);
+                  e.currentTarget.value = "";
+                }}
+              />
+              {current && (
+                <button className="plain" onClick={() => show(null)}>
+                  New scan
+                </button>
+              )}
+              {!status && (
+                <button
+                  className="outlineButton"
+                  onClick={() =>
+                    local ? show(demo[0]) : picker.current?.click()
+                  }
+                >
+                  {local ? "Close report" : "Open report"}
+                </button>
+              )}
+              <ThemeButton />
+            </div>
+          </nav>
+        </header>
+        {current ? (
+          <motion.main
+            className="frame py-9"
+            key={current.id}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
           >
-            GitHub
-          </a>
-          <input
-            hidden
-            ref={picker}
-            type="file"
-            accept=".json,application/json"
-            aria-label="CLI report"
-            onChange={(e) => {
-              void open(e.currentTarget.files?.[0]);
-              e.currentTarget.value = "";
-            }}
-          />
-          <button
-            className="outlineButton"
-            onClick={() => {
-              if (local) {
-                setCurrent(demo[0]);
-                setError("");
-              } else picker.current?.click();
-            }}
-          >
-            {local ? "Close report" : "Open report"}
-          </button>
-          <ThemeButton />
-        </div>
-      </header>
-      <main className="frame py-9">
-        <p className="muted mb-5">
-          {local
-            ? "Local report · File date shown. Close to clear this report."
-            : "Interactive demo · Compare two sample scans or open a CLI report. Files stay in your browser."}
-        </p>
-        {error && (
-          <p className="mb-4 " role="alert">
-            {error}
-          </p>
+            <p className="muted mb-5">
+              {sample
+                ? "Interactive demo · Sample data"
+                : local
+                  ? "Local report · File date shown"
+                  : "Live analysis · " +
+                    new Date(current.created_at).toLocaleString()}
+            </p>
+            {error && <p role="alert">{error}</p>}
+            <Dashboard
+              current={current}
+              history={sample ? demo : [current]}
+              busy={false}
+              select={(id) => show(demo.find((s) => s.id === id)!)}
+            />
+            <p className="muted py-6">
+              Scores average successfully parsed pages. Each category
+              contributes 50%.
+            </p>
+          </motion.main>
+        ) : (
+          <main className="hero">
+            <Orbit busy={!!status} />
+            {status ? (
+              <motion.div
+                key="progress"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+              >
+                <h1>Analyzing your website</h1>
+                <p role="status">{status}</p>
+                <div className="pulse" />
+                <p className="muted">
+                  {status === "Connecting to scanner"
+                    ? "The free server may take a minute to wake up."
+                    : "Checking public pages on " + value}
+                </p>
+                <button
+                  className="outlineButton mt-6"
+                  onClick={() => show(null)}
+                >
+                  Cancel
+                </button>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="form"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45 }}
+              >
+                <h1>Is your website ready for AI?</h1>
+                <p>
+                  See how AI agents discover, understand, and navigate your
+                  site.
+                </p>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void analyze();
+                  }}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.55"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="10" />
+                    <ellipse cx="12" cy="12" rx="4.5" ry="10" />
+                    <path d="M2 12h20" />
+                  </svg>
+                  <input
+                    aria-label="Website URL"
+                    placeholder="Enter your website URL"
+                    required
+                    maxLength={2048}
+                    autoComplete="off"
+                    inputMode="url"
+                    spellCheck={false}
+                    value={value}
+                    onChange={(e) => {
+                      setError("");
+                      setValue(e.target.value);
+                    }}
+                  />
+                  <button className="flex items-center gap-3">
+                    Analyze{" "}
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 12h17m-7-7 7 7-7 7" />
+                    </svg>
+                  </button>
+                </form>
+                {error && <p role="alert">{error}</p>}
+                <button className="plain demo" onClick={() => show(demo[0])}>
+                  <svg
+                    aria-hidden="true"
+                    width="17"
+                    height="17"
+                    viewBox="0 0 18 18"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                  >
+                    <rect x="2" y="2" width="14" height="14" rx="3" />
+                    <path d="M6 12V9m3 3V5m3 7V7" />
+                  </svg>
+                  View demo report
+                </button>
+              </motion.div>
+            )}
+          </main>
         )}
-        <Dashboard
-          key={current.id}
-          current={current}
-          history={local ? [current] : demo}
-          busy={local}
-          select={(id) => setCurrent(demo.find((s) => s.id === id)!)}
-        />
-        <footer className="mt-6 text-xs">
-          Scores average successfully parsed pages. Each category contributes
-          50%.{" "}
-          <a
-            className="underline"
-            href="https://github.com/sreeram0343/agent-ready#website-discovery"
-          >
-            Generate a CLI report
-          </a>
+        <footer className="flex flex-wrap items-center justify-between gap-3">
+          <span>Only scan sites you have permission to test.</span>
+          <div className="flex gap-5">
+            <a href={repo + "#website-discovery"}>CLI reports ↗</a>
+            <a href={repo}>GitHub ↗</a>
+          </div>
         </footer>
-      </main>
-    </>
+      </div>
+    </MotionConfig>
   );
 }
-
 createRoot(document.getElementById("app")!).render(<Showcase />);
