@@ -3,7 +3,15 @@
 import { animate, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
 import Evidence, { Example } from "./evidence";
-import { average, fixes, previous, type Scan, type Summary } from "./report";
+import {
+  average,
+  fixes,
+  previous,
+  compareChecks,
+  type Scan,
+  type Summary,
+} from "./report";
+import ExportControls from "./exports";
 
 const date = (value: string) =>
   new Date(value).toLocaleDateString("en-US", {
@@ -64,6 +72,12 @@ export default function Dashboard({
   const [active, setActive] = useState(0);
   const { pages, failed, attempted, blocked } = current.report;
   const prior = previous(history, current);
+  const [reference, setReference] = useState("");
+  const alternatives = history.filter(
+    (s): s is Scan => s.id !== current.id && "report" in s,
+  );
+  const comparison = alternatives.find((s) => s.id === reference);
+  const changes = comparison ? compareChecks(current, comparison) : [];
   const delta =
     current.score != null && prior?.score != null
       ? current.score - prior.score
@@ -94,6 +108,49 @@ export default function Dashboard({
           </label>
         )}
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-5 print:hidden">
+        <ExportControls scan={current} />
+        {alternatives.length > 0 && (
+          <select
+            aria-label="Compare with"
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+          >
+            <option value="">Compare with…</option>
+            {alternatives.map((row) => (
+              <option key={row.id} value={row.id}>
+                {new URL(row.target).host} · {date(row.created_at)} ·{" "}
+                {row.id.slice(0, 6)}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {comparison && (
+        <section className="panel mb-5">
+          <h2>
+            {current.target === comparison.target &&
+            Date.parse(current.created_at) > Date.parse(comparison.created_at)
+              ? "Regression check"
+              : "Website comparison"}
+          </h2>
+          <p className="muted">
+            Current minus {new URL(comparison.target).host} ·{" "}
+            {date(comparison.created_at)}. Only shared measurements from the
+            same rubric are shown. Page samples can differ.
+          </p>
+          <div className="flex flex-wrap gap-2 mt-4">
+            {changes.length
+              ? changes.map((c) => (
+                  <span className="pill capitalize" key={c.category}>
+                    {c.category.replaceAll("_", " ")} {c.delta > 0 ? "+" : ""}
+                    {c.delta} pts
+                  </span>
+                ))
+              : "No comparable measurements"}
+          </div>
+        </section>
+      )}
       <section className="panel overview grid gap-7 md:grid-cols-[1fr_1fr_0.8fr]">
         <div className="flex items-center gap-5">
           <Gauge score={current.score} />

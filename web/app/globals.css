@@ -335,3 +335,34 @@ label {
     width: 28px;
   }
 }
+@media print {
+  body:has(> .printSheet) {
+    --paper: white;
+    --ink: black;
+    --muted: #404040;
+    color-scheme: light;
+    background: white;
+    color: black;
+  }
+  body:has(> .printSheet) > :not(.printSheet) {
+    display: none !important;
+  }
+  body > .printSheet {
+    display: block;
+    font-size: 10pt;
+    overflow-wrap: anywhere;
+  }
+  .printSheet h1 {
+    font-size: 20pt;
+  }
+  .printSheet h2 {
+    margin: 14pt 0 4pt;
+    font-size: 13pt;
+    break-after: avoid;
+  }
+  .printSheet section {
+    padding: 5pt 0;
+    border-bottom: 1px solid #bbb;
+    break-inside: avoid;
+  }
+}

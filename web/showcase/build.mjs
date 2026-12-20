@@ -44,6 +44,8 @@ if (
         "app/brand.tsx",
         "app/dashboard.tsx",
         "app/evidence.tsx",
+        "app/exports.tsx",
+        "app/download.ts",
         "app/demo.json",
       ].includes(path),
   )

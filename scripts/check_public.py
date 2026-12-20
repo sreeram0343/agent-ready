@@ -67,6 +67,27 @@ async def verify(url: str, revision: str) -> None:
             await page.get_by_label("Light mode").click()
             await page.get_by_text("View demo report").click()
             await page.get_by_role("heading", name="atlas.example").wait_for()
+            await page.get_by_label("Compare with").select_option("before")
+            await page.get_by_role("heading", name="Regression check").wait_for()
+            await page.get_by_label("Compare with").select_option("")
+            for kind in ("JSON", "CSV"):
+                async with page.expect_download() as event:
+                    await page.get_by_role("button", name=kind, exact=True).click()
+                download = await event.value
+                assert download.suggested_filename.endswith("." + kind.lower())
+                assert (await download.path()).stat().st_size > 100
+            if width == 1280:
+                # Confirm the button invokes print without opening a system dialog.
+                await page.evaluate("window.print=()=>{window.didPrint=true}")
+                await page.get_by_role("button", name="Print / PDF").click()
+                await page.wait_for_function("window.didPrint===true")
+                await page.emulate_media(media="print")
+                await page.locator(".printSheet").wait_for()
+                pdf = await page.pdf(format="A4", print_background=True)
+                assert pdf.startswith(b"%PDF") and len(pdf) > 5000
+                if capture:
+                    Path("artifacts/report.pdf").write_bytes(pdf)
+                await page.emulate_media(media="screen")
             if capture:
                 await page.wait_for_timeout(1100)
                 await page.screenshot(
@@ -138,6 +159,33 @@ async def verify(url: str, revision: str) -> None:
             await button.click()
             await page.get_by_text("Scan limit", exact=False).wait_for()
             await page.unroute(pattern)
+            # Exercise history on two fixture streams before any real network scan.
+            fixtures = json.loads(Path("web/app/demo.json").read_text(encoding="utf-8"))
+
+            async def fixture(route, request, fixtures=fixtures):
+                sample = fixtures.pop()
+                sample["id"] = "fixture-" + sample["id"]
+                await route.fulfill(
+                    status=200,
+                    headers={"Access-Control-Allow-Origin": "*"},
+                    body=json.dumps({"stage": "complete", "scan": sample}) + "\n",
+                )
+
+            await page.route(pattern, fixture)
+            for i in range(2):
+                await button.click()
+                await page.get_by_text("Live analysis", exact=False).wait_for()
+                if not i:
+                    await page.get_by_text("New scan").click()
+            await page.get_by_label("Scan history").select_option("fixture-before")
+            await page.get_by_text("New scan").click()
+            await page.get_by_role("button", name="History", exact=True).click()
+            await page.get_by_text("Clear history", exact=True).click()
+            assert not await page.get_by_role(
+                "button", name="History", exact=True
+            ).count()
+            await page.unroute(pattern)
+            await field.fill(TARGET)
             if url == PUBLIC_URL and width == 1280:
                 await button.click()
                 await page.get_by_role("status").wait_for()

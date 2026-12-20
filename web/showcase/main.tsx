@@ -15,6 +15,8 @@ const repo = "https://github.com/sreeram0343/agent-ready";
 
 function Showcase() {
   const [current, setCurrent] = useState<Scan | null>(null);
+  // Public history lives in this tab's memory. Never persist targets or imported files.
+  const [history, setHistory] = useState<Scan[]>([]);
   const [error, setError] = useState("");
   const [value, setValue] = useState("");
   const [status, setStatus] = useState("");
@@ -61,7 +63,10 @@ function Showcase() {
       const scan = await readScan(response, (msg) => {
         if (controller.current === task) setStatus(msg);
       });
-      if (controller.current === task) show(scan);
+      if (controller.current === task) {
+        setHistory((rows) => [scan, ...rows].slice(0, 10));
+        show(scan);
+      }
     } catch (err) {
       if (controller.current === task) {
         show(null);
@@ -118,6 +123,11 @@ function Showcase() {
                   New scan
                 </button>
               )}
+              {!current && !status && history.length > 0 && (
+                <button className="plain" onClick={() => show(history[0])}>
+                  History
+                </button>
+              )}
               {!status && (
                 <button
                   className="outlineButton"
@@ -148,11 +158,28 @@ function Showcase() {
                     new Date(current.created_at).toLocaleString()}
             </p>
             {error && <p role="alert">{error}</p>}
+            {!sample && !local && (
+              <div className="mb-6 flex flex-wrap items-center gap-4 text-xs">
+                <span>Last 10 scans in this tab · Reload to clear</span>
+                <button
+                  className="outlineButton"
+                  onClick={() => {
+                    setHistory([]);
+                    setValue("");
+                    show(null);
+                  }}
+                >
+                  Clear history
+                </button>
+              </div>
+            )}
             <Dashboard
               current={current}
-              history={sample ? demo : [current]}
+              history={sample ? demo : local ? [current] : history}
               busy={false}
-              select={(id) => show(demo.find((s) => s.id === id)!)}
+              select={(id) =>
+                show((sample ? demo : history).find((s) => s.id === id)!)
+              }
             />
             <p className="muted py-6">
               Site scores average measured categories. Page diagnostics use

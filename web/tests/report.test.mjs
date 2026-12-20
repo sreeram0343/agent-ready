@@ -1,6 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { average, fixes, previous } from "../app/report.ts";
+import { average, fixes, previous, compareChecks } from "../app/report.ts";
+
+test("compare measured checks only within the same rubric", () => {
+  const row = (version, fraction) => ({
+    report: {
+      evaluation: { version, checks: [{ category: "access", fraction }] },
+    },
+  });
+  const current = row("2.0", 0.75);
+  assert.deepEqual(compareChecks(current, row("2.0", 1)), [
+    { category: "access", delta: -25 },
+  ]);
+  assert.deepEqual(compareChecks(current, row("2.0", null)), []);
+  assert.deepEqual(compareChecks(current, row("1.0", 1)), []);
+});
 
 test("skip newer scans, failed scans and other origins", () => {
   const rows = ["a", "a", "b", "a", "a"].map((target, id) => ({

@@ -85,6 +85,22 @@ export function previous(history: Summary[], current: Summary) {
     .find((item) => item.target === current.target && item.score !== null);
 }
 
+export function compareChecks(current: Scan, reference: Scan) {
+  const a = current.report.evaluation;
+  const b = reference.report.evaluation;
+  if (!a || !b || a.version !== b.version) return [];
+  return a.checks.flatMap((check) => {
+    const prior = b.checks.find((item) => item.category === check.category);
+    if (prior?.fraction == null || check.fraction == null) return [];
+    return [
+      {
+        category: check.category,
+        delta: Math.round((check.fraction - prior.fraction) * 1000) / 10,
+      },
+    ];
+  });
+}
+
 export function fixes(pages: Page[]) {
   const groups = new Map<string, { finding: Finding; examples: string[] }>();
   for (const page of pages) {
