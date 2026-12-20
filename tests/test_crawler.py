@@ -250,3 +250,91 @@ def test_partial_batch_deadline(site: "Site", monkeypatch: pytest.MonkeyPatch) -
     assert result.stop_reason == "deadline"
     assert (result.succeeded, result.failed, result.skipped) == (2, 1, 1)
     assert result.failures[0].reason == "deadline"
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_denied_seed_halts_before_sitemap(site: "Site", status: int) -> None:
+    site.routes["/"] = status
+    report = asyncio.run(scan())
+    assert site.calls == ["/robots.txt", "/"]
+    assert report.stop_reason == "access_restricted"
+    assert report.failed == 1 and report.failures[0].status == status
+
+
+def test_challenge_not_rendered_or_followed(site: "Site") -> None:
+    site.routes["/"] = (
+        '<title>Verify you are human</title><script src="/check.js"></script>'
+        + links("/another")
+    )
+
+    async def run() -> CrawlReport:
+        async with Fetcher(Settings(render_pages=1, check_llms=True)) as client:
+            return await crawl(URL, client)
+
+    report = asyncio.run(run())
+    assert site.calls == ["/robots.txt", "/"]
+    assert report.stop_reason == "access_restricted"
+    assert not report.pages and report.failures[0].reason == "access_restricted"
+
+
+def test_later_denial_keeps_evidence_and_stops_retry(site: "Site") -> None:
+    site.routes.update({"/": links("/login", "/next"), "/login": 403})
+    report = asyncio.run(scan(width=1))
+    assert report.stop_reason == "access_restricted"
+    assert report.succeeded == report.failed == report.skipped == 1
+    assert report.urls[-1].reason == "access_restricted"
+    assert report.retries == 0
+
+
+def test_sibling_redirect_is_not_a_failure(site: "Site") -> None:
+    site.routes.update(
+        {
+            "/": links("/go", "/landing"),
+            "/go": httpx.Response(302, headers={"location": "/landing"}),
+            "/landing": "<h1>Page</h1>",
+        }
+    )
+    report = asyncio.run(scan(width=2))
+    assert site.calls.count("/landing") == 1
+    assert report.attempted == 3 and report.succeeded == 2 and report.failed == 0
+    assert report.urls[1].outcome == "redirected"
+    assert report.urls[1].reason == "redirect_alias"
+
+
+def test_transient_failure_after_redirect_retries_chain(
+    site: "Site", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site.routes.update(
+        {
+            "/": httpx.Response(302, headers={"location": "/landing"}),
+            "/landing": "<h1>Page</h1>",
+        }
+    )
+    original = site.handle
+
+    async def once(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/landing" and "/landing" not in site.calls:
+            site.calls.append("/landing")
+            return httpx.Response(503)
+        return await original(request)
+
+    monkeypatch.setattr(site, "handle", once)
+    report = asyncio.run(scan())
+    assert site.calls.count("/landing") == 2
+    assert report.retries == report.succeeded == report.attempted == 1
+    assert not report.duplicates and not report.failed
+
+
+def test_large_sitemap_index_is_bounded(site: "Site") -> None:
+    site.routes["/"] = "ok"
+    entries = ["<sitemap><loc>/0.xml</loc></sitemap>"] * 200
+    for index in range(30):
+        entries.append(f"<sitemap><loc>/{index}.xml</loc></sitemap>")
+        site.routes[f"/{index}.xml"] = 404
+    site.routes["/sitemap.xml"] = xml(
+        "<sitemapindex>" + "".join(entries) + "</sitemapindex>"
+    )
+    report = asyncio.run(scan())
+    assert len([url for url in site.calls if url.endswith(".xml")]) == 16
+    assert report.warnings == ["sitemap_limit"]
+    assert report.succeeded == 1

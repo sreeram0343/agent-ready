@@ -4,8 +4,20 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from agentready.analyzer.crawler import CrawlReport
 from agentready.analyzer.parser import parse_html
-from agentready.evaluation.retrieval import PURPOSES, classify, retrieve
+from agentready.evaluation.readiness import evaluate as assess
+from agentready.evaluation.retrieval import retrieve
+
+
+def _run(html: str, task: str) -> tuple[str, str | None, str | None]:
+    """Run the production planner without labels before testing the supplied query."""
+    page = parse_html(html.encode(), "https://benchmark.invalid/")
+    result = assess(CrawlReport(pages=[page], attempted=1))
+    planned = next(
+        (trial.answer for trial in result.trials if trial.task == task), None
+    )
+    return result.classification, retrieve(task, [page]).answer, planned
 
 
 def evaluate(split: str) -> dict:
@@ -24,26 +36,17 @@ def evaluate(split: str) -> dict:
         label, task, expected, html = row.split("\t")
         expected = None if expected == "-" else expected
 
-        def run(html=html, task=task):
-            page = parse_html(html.encode(), "https://benchmark.invalid/")
-            predicted, _ = classify([page])
-            return predicted, retrieve(task, [page]).answer
-
-        prediction, answer = run()
-        counts["repeat"] += run() == (prediction, answer)
+        prediction, answer, planned = _run(html, task)
+        counts["repeat"] += _run(html, task) == (prediction, answer, planned)
         counts["tp"] += prediction == label and label != "unknown"
         counts["fp"] += prediction != label and prediction != "unknown"
         counts["fn"] += prediction != label and label != "unknown"
         counts["answerable"] += expected is not None
         counts["correct"] += answer == expected and expected is not None
-        counts["end_to_end"] += (
-            answer == expected
-            and expected is not None
-            and task in PURPOSES[prediction][1]
-        )
+        counts["end_to_end"] += planned == expected and expected is not None
         counts["false_answers"] += answer is not None and answer != expected
         counts["correct_abstentions"] += answer is None and expected is None
-        if prediction != label or answer != expected:
+        if prediction != label or answer != expected or planned != expected:
             mistakes.append(i)
     tp, fp, fn = counts["tp"], counts["fp"], counts["fn"]
     return {

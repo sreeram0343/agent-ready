@@ -13,6 +13,7 @@ from agentready.evaluation.retrieval import (
     PURPOSES,
     Trial,
     classify,
+    compare_prices,
     restricted,
     retrieve,
     sample,
@@ -43,6 +44,7 @@ class Evaluation(BaseModel):
     score: float | None
     coverage: float
     task_success: float | None
+    task_coverage: float | None = None
     latency_ms: int | None = None
     rejected_candidates: int = 0
     model_tokens: int = 0
@@ -59,7 +61,8 @@ def evaluate(
     """Sample, classify, execute, verify and measure without sharing raw answers."""
     start = perf_counter()
     pages = sample(result.pages, result.sample_limit)
-    usable = [p for p in pages if not restricted(p) and p.passages]
+    interstitials = {p.url for p in result.pages if restricted(p)}
+    usable = [p for p in pages if p.url not in interstitials and p.passages]
     kind, signals = classify(usable)
     if kind == "commerce" and any(
         tokens(" ".join(p.passages)) & {"seller", "sellers", "marketplace", "vendors"}
@@ -74,7 +77,8 @@ def evaluate(
     for task in plan if usable else ():
         trial = retrieve(task, usable)
         trials.append(trial)
-        # A miss counts only if a longer independent inspection establishes a target.
+        # The same extractor can confirm a budget miss in the larger sample.
+        # It cannot establish independent truth for an unobserved answer.
         if trial.status == "verified":
             measured.append(True)
         elif (
@@ -84,15 +88,13 @@ def evaluate(
             measured.append(False)
         if progress:
             progress("task_checked")
-    if "price" in plan and len(usable) > 1:
-        from agentready.evaluation.retrieval import compare_prices
-
-        comparison = compare_prices(usable)
-        if comparison:
-            trials.append(comparison)
-            measured.append(True)
-            if progress:
-                progress("task_checked")
+    # Comparing previously observed prices is supplemental evidence. An extra
+    # trial generated only when it succeeded would inflate both success rates.
+    for trial in trials:
+        if trial.task == "price" and trial.status == "verified" and len(usable) > 1:
+            comparison = compare_prices(usable)
+            if comparison:
+                trial.comparison = comparison.comparison
     checks: list[Measurement] = []
     limitations = list(result.warnings)
     if result.stop_reason != "frontier_exhausted":
@@ -101,6 +103,8 @@ def evaluate(
         limitations.append("representative_sample")
     if len(usable) < len(pages):
         limitations.append("empty_or_restricted_pages")
+    if interstitials:
+        limitations.append("suspected_access_screen")
     if len(trials) > len(measured):
         limitations.append("some_tasks_lack_verifiable_targets")
     if result.failed:
@@ -152,12 +156,18 @@ def evaluate(
             applicable=not optional or bool(subset),
         )
 
+    aliases = sum(item.outcome == "redirected" for item in result.urls)
+    observed = result.attempted - aliases - len(interstitials)
+    access_unit = "page attempts parsed"
+    if interstitials:
+        access_unit += f" · {len(interstitials)} suspected access screens excluded"
     observe(
         "crawl_access",
-        result.succeeded,
-        result.attempted,
-        "page attempts parsed",
-        [item.path for item in result.urls if item.outcome == "failed"],
+        result.succeeded - len(interstitials),
+        observed,
+        access_unit,
+        [item.path for item in result.urls if item.outcome == "failed"]
+        + [path(p) for p in result.pages if p.url in interstitials],
     )
     test(
         "semantic_html",
@@ -185,7 +195,11 @@ def evaluate(
     )
     test(
         "content_extraction",
-        [p for p in pages if not restricted(p) and (p.passages or not p.scripted)],
+        [
+            p
+            for p in pages
+            if p.url not in interstitials and (p.passages or not p.scripted)
+        ],
         lambda p: bool(p.passages),
         "pages with extractable text",
     )
@@ -284,25 +298,38 @@ def evaluate(
         [],
         applicable=bool(linked),
     )
-    observe(
-        "retrieval",
-        sum(measured),
-        len(measured),
-        "verified tasks with known targets",
-        [p for t in trials if t.status != "verified" for p in t.inspected],
-    )
+    # A missing reference prevents a fair success/failure decision. Show a
+    # partial observation, but leave the category out of the site score.
+    if len(measured) < len(trials):
+        checks.append(
+            Measurement(
+                category="retrieval",
+                state="PARTIAL" if measured else "UNKNOWN",
+                evidence=(
+                    f"{sum(measured)}/{len(trials)} tasks verified · "
+                    f"{len(measured)}/{len(trials)} had observable targets"
+                ),
+                paths=list(dict.fromkeys(p for t in trials for p in t.inspected))[:20],
+            )
+        )
+    else:
+        observe(
+            "retrieval",
+            sum(measured),
+            len(measured),
+            "tasks verified against observed sources"
+            if measured
+            else "No usable task evidence",
+            [p for t in trials if t.status != "verified" for p in t.inspected],
+        )
     # Optional conventions are observational, never a bonus for implementing them.
     for name in ("api", "mcp"):
-        advertised = [
-            path(p)
-            for p in pages
-            if any((name in urlsplit(u).path.lower()) for u in p.advertised)
-        ]
+        advertised = [path(p) for p in pages if name in p.advertised]
         checks.append(
             Measurement(
                 category=name + "_advertisement",
                 state="NOT_APPLICABLE",
-                evidence=f"{len(advertised)} sampled pages with matching link paths, endpoints untested",
+                evidence=f"{len(advertised)} sampled pages with a matching link relation or path, endpoints untested",
                 paths=advertised,
             )
         )
@@ -327,6 +354,7 @@ def evaluate(
         limitations=limitations,
         score=round(100 * sum(values) / len(values), 2) if enough else None,
         coverage=round(100 * len(values) / len(eligible), 2),
+        task_coverage=round(100 * len(measured) / len(trials), 2) if trials else None,
         task_success=round(
             100 * sum(t.status == "verified" for t in trials) / len(trials), 2
         )

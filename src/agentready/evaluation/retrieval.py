@@ -175,16 +175,30 @@ def propose(task: str, text: str) -> str | None:
 
 
 def restricted(page: Page) -> bool:
-    """An interstitial describes access, not the destination's contents."""
-    heading = " ".join(
-        [page.title or "", *(h.text for h in page.headings if h.level == 1)]
-    )
-    return bool(
-        re.search(
-            r"access denied|forbidden|verify you are human|just a moment|captcha|sign in to continue|request blocked|page not found",
-            heading,
+    """Abstain on likely interstitials without treating a CAPTCHA mention as one."""
+    headings = [page.title or "", *(h.text for h in page.headings if h.level == 1)]
+    if any(
+        re.match(
+            r"^(?:error\s+)?(?:40[134]\s*[-:|]?\s*)?"
+            r"(?:access denied|forbidden|just a moment|bot challenge|security check"
+            r"|request blocked|page not found|captcha(?: verification)?)"
+            r"(?:$|\s*[-:|.!])",
+            heading.strip(),
             re.I,
         )
+        for heading in headings
+    ):
+        return True
+    # Check short imperative notices, not arbitrary text deep in a document.
+    return any(
+        re.match(
+            r"^(?:please\s+)?(?:verify (?:that )?you(?: are|'re) (?:a )?human"
+            r"|enable javascript and cookies to continue|checking your browser"
+            r"|sign in to continue|complete (?:the |this )?(?:security check|captcha))\b",
+            text.strip(),
+            re.I,
+        )
+        for text in (*headings, *page.passages[:4])
     )
 
 
@@ -211,12 +225,29 @@ def verify(page: Page, index: int, task: str, answer: str) -> bool:
             and len(answer.split()) >= 3
         )
     if task == "price":
-        if re.search(r"discount|save |shipping|was |coupon|tax |refund", source, re.I):
+        if re.search(
+            r"\b(?:discount|save|shipping|was|coupon|tax|refund|never|not|donate|off)\b",
+            source,
+            re.I,
+        ):
             return False
+        if not re.fullmatch(
+            r"[£€₹$]\s?\d+(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s?(?:USD|EUR|GBP|INR)",
+            answer,
+            re.I,
+        ):
+            return False
+        # Reject incidental amounts, ambiguous ranges and truncated numeric spans.
+        if re.findall(_PATTERNS[task], source, re.I) != [answer]:
+            return False
+        before, _, after = source.partition(answer)
         return bool(
-            re.fullmatch(
-                r"[£€₹$]\s?\d+(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s?[A-Z]{3}",
-                answer,
+            source.strip() == answer
+            or re.search(
+                r"\b(?:price|pricing|costs?|plan|buy|purchase)\b", before, re.I
+            )
+            or re.match(
+                r"\s*(?:per\s+|/)(?:month|year|user|seat|unit|mo|yr)\b", after, re.I
             )
         )
     if task == "availability":
@@ -306,7 +337,7 @@ def compare_prices(pages: list[Page]) -> Trial | None:
         inspected.extend(trial.inspected)
         if not trial.answer or not trial.path or not trial.passage:
             continue
-        currency = re.sub(r"[\d.,\s]", "", trial.answer)
+        currency = re.sub(r"[\d.,\s]", "", trial.answer).upper()
         value = Decimal(re.sub(r"[^\d.]", "", trial.answer))
         if currency in seen:
             prior, path, number = seen[currency]

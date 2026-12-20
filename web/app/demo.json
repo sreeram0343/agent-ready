@@ -440,21 +440,21 @@
           {
             "category": "retrieval",
             "state": "PASS",
-            "evidence": "1/1 verified tasks with known targets",
+            "evidence": "1/1 tasks verified against observed sources",
             "paths": [],
             "fraction": 1.0
           },
           {
             "category": "api_advertisement",
             "state": "NOT_APPLICABLE",
-            "evidence": "0 sampled pages with matching link paths, endpoints untested",
+            "evidence": "0 sampled pages with a matching link relation or path, endpoints untested",
             "paths": [],
             "fraction": null
           },
           {
             "category": "mcp_advertisement",
             "state": "NOT_APPLICABLE",
-            "evidence": "0 sampled pages with matching link paths, endpoints untested",
+            "evidence": "0 sampled pages with a matching link relation or path, endpoints untested",
             "paths": [],
             "fraction": null
           },
@@ -485,6 +485,7 @@
         "score": 80.0,
         "coverage": 90.0,
         "task_success": 100.0,
+        "task_coverage": 100.0,
         "rejected_candidates": 0,
         "model_tokens": 0,
         "provider_cost_usd": 0.0
@@ -984,21 +985,21 @@
           {
             "category": "retrieval",
             "state": "PASS",
-            "evidence": "1/1 verified tasks with known targets",
+            "evidence": "1/1 tasks verified against observed sources",
             "paths": [],
             "fraction": 1.0
           },
           {
             "category": "api_advertisement",
             "state": "NOT_APPLICABLE",
-            "evidence": "0 sampled pages with matching link paths, endpoints untested",
+            "evidence": "0 sampled pages with a matching link relation or path, endpoints untested",
             "paths": [],
             "fraction": null
           },
           {
             "category": "mcp_advertisement",
             "state": "NOT_APPLICABLE",
-            "evidence": "0 sampled pages with matching link paths, endpoints untested",
+            "evidence": "0 sampled pages with a matching link relation or path, endpoints untested",
             "paths": [],
             "fraction": null
           },
@@ -1029,6 +1030,7 @@
         "score": 71.11,
         "coverage": 90.0,
         "task_success": 100.0,
+        "task_coverage": 100.0,
         "rejected_candidates": 0,
         "model_tokens": 0,
         "provider_cost_usd": 0.0

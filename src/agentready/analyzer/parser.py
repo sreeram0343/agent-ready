@@ -1,7 +1,7 @@
 """Extract typed discovery evidence from HTML without executing scripts."""
 
 from collections import Counter
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 from bs4.exceptions import ParserRejectedMarkup
@@ -84,6 +84,29 @@ def _resolve(base: str, value: str | None) -> str | None:
         return None
 
 
+def _advertisements(soup: BeautifulSoup, base: str) -> list[str]:
+    """Classify link relations and complete path segments without contacting endpoints."""
+    found = set()
+    for node in soup.select("link[href],a[href]"):
+        url = _resolve(base, node["href"])
+        if not url:
+            continue
+        rel = {word.lower() for word in node.get("rel", [])}
+        segments = set(urlsplit(url).path.lower().split("/"))
+        if rel & {"service-desc", "service-doc", "api"} or segments & {
+            "api",
+            "openapi",
+            "openapi.json",
+            "openapi.yaml",
+            "swagger.json",
+            "api-docs",
+        }:
+            found.add("api")
+        if "mcp" in rel or "mcp" in segments:
+            found.add("mcp")
+    return sorted(found)
+
+
 def _text(tag: Tag) -> str:
     return tag.get_text(" ", strip=True)
 
@@ -148,15 +171,7 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
             passages.append(value)
     return Page(
         passages=passages,
-        advertised=[
-            link
-            for node in soup.select("link[href],a[href]")
-            if set(node.get("rel", [])) & {"service-desc", "service-doc", "mcp", "api"}
-            or "openapi" in node["href"].lower()
-            or "/mcp" in node["href"].lower()
-            or "/api" in node["href"].lower()
-            if (link := _resolve(base, node["href"]))
-        ][:40],
+        advertised=_advertisements(soup, base),
         dates=[_text(tag) for tag in soup.select("time")],
         scripted=bool(scripts),
         scripts=[

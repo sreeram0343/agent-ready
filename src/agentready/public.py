@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
+from starlette.types import Receive, Scope, Send
 
 from agentready.analyzer.crawler import CrawlReport, Outcome, crawl
 from agentready.analyzer.fetcher import Fetcher
@@ -87,6 +88,8 @@ def _empty_message(result: CrawlReport) -> str:
     """Offer an actionable explanation even when no HTML could be scored."""
     if result.stop_reason == "robots_denied":
         return "This site's robots policy blocks the requested page."
+    if result.stop_reason == "access_restricted":
+        return "The site requires authorization or returned an access challenge. Scanning stopped."
     if result.stop_reason == "rate_limited":
         return "The website requested a pause. Please try again later."
     if result.stop_reason == "deadline":
@@ -125,6 +128,8 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
             raise ValueError("Invalid public frontend origin.")
     limits = config.model_copy(
         update={
+            # Only a dedicated operator worker may opt into browser execution.
+            "render_pages": 0,
             "max_concurrency": 1,
             "max_response_bytes": min(config.max_response_bytes, 750_000),
             "max_redirects": min(config.max_redirects, 3),
@@ -141,7 +146,7 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
     requests = Budget(60)
     scans = Budget(min(config.scans_per_minute, 12))
     targets: dict[str, Budget] = {}
-    slots = asyncio.Semaphore(2)
+    active: set[str] = set()
 
     @app.get("/health/live")
     async def live() -> dict[str, str]:
@@ -160,14 +165,28 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(403, "Origin not allowed.")
         reserve(requests)
         url = await read_target(request)
-        if slots.locked():
+        host = urlsplit(url).netloc
+        if host in active or len(active) >= 2:
             raise HTTPException(429, "Scanner busy.", headers={"Retry-After": "10"})
         reserve(scans)
-        host = urlsplit(url).netloc
         # Bound host accounting independently of spoofable forwarding headers.
         if len(targets) >= 128 and host not in targets:
             del targets[next(iter(targets))]
         reserve(targets.setdefault(host, Budget(2)))
+        scan_id = str(uuid4())
+
+        class ScanStream(StreamingResponse):
+            async def __call__(
+                self, scope: Scope, receive: Receive, send: Send
+            ) -> None:
+                # Even a disconnect before the iterator starts must free the reservation.
+                try:
+                    await super().__call__(scope, receive, send)
+                finally:
+                    try:
+                        await self.body_iterator.aclose()
+                    finally:
+                        active.discard(host)
 
         async def stream() -> AsyncIterator[bytes]:
             events: asyncio.Queue[dict] = asyncio.Queue()
@@ -211,7 +230,7 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
                             "complete" if result.pages else "error",
                             **details,
                             scan={
-                                "id": str(uuid4()),
+                                "id": scan_id,
                                 "created_at": datetime.now(UTC).isoformat(),
                                 "target": url,
                                 "score": report.site_score,
@@ -229,26 +248,30 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
                     logger.warning("Scan failed (%s)", type(exc).__name__)
                     emit("error", message="Unable to analyze this site.")
 
-            async with slots:
-                task = asyncio.create_task(produce())
-                try:
-                    while True:
-                        event = await events.get()
-                        yield (json.dumps(event) + "\n").encode()
-                        if event["stage"] in ("complete", "error"):
-                            return
-                finally:
-                    # Stop outstanding requests when the browser disconnects.
-                    task.cancel()
-                    await asyncio.gather(task, return_exceptions=True)
+            task = asyncio.create_task(produce())
+            try:
+                while True:
+                    event = await events.get()
+                    yield (json.dumps(event) + "\n").encode()
+                    if event["stage"] in ("complete", "error"):
+                        logger.info(
+                            "public_scan id=%s stage=%s", scan_id, event["stage"]
+                        )
+                        return
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
 
-        return StreamingResponse(
+        # No await between the admission check and reservation.
+        active.add(host)
+        return ScanStream(
             stream(),
             media_type="application/x-ndjson",
             headers={
                 "Cache-Control": "no-store",
                 "X-Accel-Buffering": "no",
                 "X-Content-Type-Options": "nosniff",
+                "X-Request-ID": scan_id,
             },
         )
 

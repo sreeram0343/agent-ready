@@ -31,6 +31,10 @@ def test_browser_isolation() -> None:
                 assert result.clicks == (2 if expected == Outcome.SUCCESS else 0)
                 assert not browser.contexts
             wrong = TASK.model_copy(update={"destination": "/help"})
+            absolute = {**PAGES, "/": '<a href="https://site.example/help">Help</a>'}
+            assert (
+                await navigate(browser, TASK, absolute, origin="https://site.example")
+            ).outcome == Outcome.SUCCESS
             assert (await navigate(browser, wrong, PAGES)).outcome == Outcome.WRONG_PAGE
             hidden = {**PAGES, "/guide": "<h1 hidden>Guide</h1>"}
             assert (

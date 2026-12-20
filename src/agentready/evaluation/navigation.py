@@ -53,13 +53,14 @@ async def check_snapshot_link(pages: list[Page], snapshots: dict[str, str]) -> s
     destinations = {page.url: page for page in pages}
     for page in pages:
         start = urlsplit(page.url).path
-        if start not in snapshots or urlsplit(page.url).query:
+        if start not in snapshots or urlsplit(page.url).query or page.scripted:
             continue
         for link in page.links:
             target = destinations.get(link.url)
             path = urlsplit(link.url).path
             if (
                 not target
+                or target.scripted
                 or not link.text
                 or path == start
                 or path not in snapshots
@@ -77,7 +78,15 @@ async def check_snapshot_link(pages: list[Page], snapshots: dict[str, str]) -> s
                 )
                 async with browser_session(sandbox=True) as browser:
                     return (
-                        await navigate(browser, task, snapshots, timeout=4)
+                        await navigate(
+                            browser,
+                            task,
+                            snapshots,
+                            timeout=4,
+                            origin=urlsplit(page.url)
+                            ._replace(path="", query="", fragment="")
+                            .geturl(),
+                        )
                     ).outcome.value
             except (ValueError, AnalysisError):
                 return "browser_unavailable"
@@ -107,11 +116,16 @@ async def browser_session(*, sandbox: bool = False) -> AsyncIterator[Browser]:
 
 
 async def navigate(
-    browser: Browser, task: Task, pages: Mapping[str, str], *, timeout: float = 10
+    browser: Browser,
+    task: Task,
+    pages: Mapping[str, str],
+    *,
+    timeout: float = 10,
+    origin: str = ORIGIN,
 ) -> Run:
     """Replay only supplied snapshots. No action can submit forms or fetch live HTML."""
     snapshots = {
-        ORIGIN + path: body for path, body in pages.items() if path.startswith("/")
+        origin + path: body for path, body in pages.items() if path.startswith("/")
     }
     clicks = 0
 
@@ -128,11 +142,11 @@ async def navigate(
             content_type="text/html; charset=utf-8",
             body=snapshots[request.url],
             headers={
-                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'self'"
             },
         )
 
-    if ORIGIN + task.start not in snapshots:
+    if origin + task.start not in snapshots:
         return Run(outcome=Outcome.BLOCKED)
     context = await browser.new_context(
         offline=True,
@@ -146,7 +160,7 @@ async def navigate(
         async with asyncio.timeout(timeout):
             await context.route("**/*", serve)
             page = await context.new_page()
-            await page.goto(ORIGIN + task.start)
+            await page.goto(origin + task.start)
             for name in task.links:
                 # Role locators follow the accessibility tree, including aria-label.
                 link = page.get_by_role("link", name=name, exact=True)
@@ -165,7 +179,7 @@ async def navigate(
                 clicks += 1
                 await page.wait_for_load_state("domcontentloaded")
 
-            if urldefrag(page.url).url != ORIGIN + task.destination:
+            if urldefrag(page.url).url != origin + task.destination:
                 return Run(outcome=Outcome.WRONG_PAGE, clicks=clicks)
             headings = page.get_by_role("heading", name=task.heading, exact=True)
             for heading in await headings.all():

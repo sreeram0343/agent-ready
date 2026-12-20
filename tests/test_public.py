@@ -1,5 +1,6 @@
 """Public boundary and stream integration with offline HTTP fixtures."""
 
+import asyncio
 import json
 from typing import TYPE_CHECKING
 
@@ -140,3 +141,57 @@ async def test_configured_coverage(
     assert report["attempted"] == report["succeeded"] == count
     assert report["discovered"] == 12 and report["skipped"] == 12 - count
     assert report["stop_reason"] == reason
+
+
+async def test_overlap_denied_until_stream_finishes(
+    client: httpx.AsyncClient, site: "Site", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    original = site.handle
+
+    async def hold(req: httpx.Request) -> httpx.Response:
+        entered.set()
+        await release.wait()
+        return await original(req)
+
+    monkeypatch.setattr(site, "handle", hold)
+    site.routes["/"] = "ok"
+    first = asyncio.create_task(client.post("/v1/analyze", json=TARGET))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        assert (await client.post("/v1/analyze", json=TARGET)).status_code == 429
+    finally:
+        release.set()
+    response = await first
+    scan = json.loads(response.text.splitlines()[-1])["scan"]
+    assert response.headers["x-request-id"] == scan["id"]
+    assert (await client.post("/v1/analyze", json=TARGET)).status_code == 200
+
+
+async def test_public_isolation_and_markdown(
+    site: "Site", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = create_public_app(
+        Settings(_env_file=None, public_origins=ORIGIN, render_pages=2, check_llms=True)
+    )
+    site.routes.update(
+        {
+            "/": '<h1>Guide</h1><script src="/app.js"></script>',
+            "/llms.txt": httpx.Response(
+                200, text="# Guide", headers={"content-type": "text/markdown"}
+            ),
+        }
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="https://test",
+        headers={"Origin": ORIGIN},
+    ) as session:
+        response = await session.post("/v1/analyze", json=TARGET)
+    assert "/app.js" not in site.calls
+    report = json.loads(response.text.splitlines()[-1])["scan"]["report"]
+    assert any(
+        c["category"] == "llms.txt" and c["evidence"] == "markdown_heading"
+        for c in report["evaluation"]["checks"]
+    )

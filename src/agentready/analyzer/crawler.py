@@ -22,6 +22,7 @@ from agentready.core.exceptions import (
 )
 from agentready.core.logger import get_logger
 from agentready.evaluation.navigation import browser_session
+from agentready.evaluation.retrieval import restricted
 
 logger = get_logger(__name__)
 
@@ -126,7 +127,8 @@ async def crawl(
         raise WebsiteFetchError("Robots delay exceeds request deadline.")
 
     candidates: dict[str, Outcome] = {}
-    requested: set[str] = set()
+    # Preserve ownership across retries, including every hop in a redirect chain.
+    requested: dict[str, str] = {}
     frontier: deque[str] = deque()
     next_request = clock() + delay
     remaining_bytes = 32 * 1024 * 1024
@@ -148,7 +150,8 @@ async def crawl(
         # Even an unlimited crawl must bound memory on generated URL spaces.
         remaining_urls -= len(url) + 128
         if remaining_urls <= 0:
-            report.stop_reason = "discovery_size_limit"
+            if report.stop_reason == "frontier_exhausted":
+                report.stop_reason = "discovery_size_limit"
             return
         internal = urlsplit(url)[:2] == origin
         item = Outcome(path=urlsplit(url).path if internal else "(external)")
@@ -165,6 +168,8 @@ async def crawl(
     async def permitted_path(url: str) -> bool:
         """One clock covers page requests, sitemaps and all redirect hops."""
         nonlocal next_request
+        if report.stop_reason not in {"frontier_exhausted", "page_limit"}:
+            return False
         if not await same_origin(url) or not rules.can_fetch(url, USER_AGENT):
             return False
         if delay:
@@ -172,15 +177,13 @@ async def crawl(
             next_request = clock() + delay
         return True
 
-    async def permit(url: str) -> bool:
-        if url in requested:
-            report.duplicates += 1
-            return False
-        if not await permitted_path(url):
-            report.blocked += 1
-            return False
-        requested.add(url)
-        return True
+    def back_off(exc: WebsiteFetchError) -> bool:
+        """Stop scheduling work on an explicit denial or a request to slow down."""
+        if exc.status_code in {401, 403}:
+            report.stop_reason = "access_restricted"
+        elif exc.rate_limited:
+            report.stop_reason = "rate_limited"
+        return report.stop_reason in {"access_restricted", "rate_limited"}
 
     # The cache belongs to this crawl only. Never reuse script bytes across scans.
     assets: dict[str, bytes] = {}
@@ -206,8 +209,7 @@ async def crawl(
                         assets[script] = asset.body
                     except WebsiteFetchError as exc:
                         report.warnings.append("script_unavailable")
-                        if exc.rate_limited:
-                            report.stop_reason = "rate_limited"
+                        if back_off(exc):
                             return page
                         continue
                 selected[script] = assets[script]
@@ -225,28 +227,45 @@ async def crawl(
             report.warnings.append("render_unavailable")
             return page
 
-    async def visit(url: str) -> Page | Failure:
+    async def visit(url: str) -> Page | Failure | None:
         nonlocal remaining_bytes
+        alias = False
+
+        async def permit(hop: str) -> bool:
+            nonlocal alias
+            if hop in requested and requested[hop] != url:
+                report.duplicates += 1
+                alias = True
+                return False
+            if not await permitted_path(hop):
+                report.blocked += 1
+                return False
+            requested[hop] = url
+            return True
+
         try:
             try:
                 doc = await fetcher.fetch(url, allowed=permit)
             except WebsiteFetchError as exc:
-                if exc.rate_limited or not (
+                if back_off(exc) or not (
                     isinstance(exc, WebsiteTimeoutError)
                     or exc.status_code in {502, 503, 504}
                 ):
                     raise
                 # One retry inside the original attempt, with fresh DNS and robots checks.
                 await asyncio.sleep(0.25)
-                if report.stop_reason == "rate_limited":
+                if report.stop_reason != "frontier_exhausted":
                     raise
                 report.retries += 1
-                requested.discard(url)
                 doc = await fetcher.fetch(url, allowed=permit)
             remaining_bytes -= len(doc.body)
             if progress:
                 progress("downloaded")
             parsed = await asyncio.to_thread(parse_html, doc.body, doc.url, doc.charset)
+            # Do not treat an access challenge as content or run its scripts.
+            if restricted(parsed):
+                report.stop_reason = "access_restricted"
+                return Failure(url=url, reason="access_restricted")
             if (
                 settings.render_pages
                 and len(snapshots) < 10
@@ -254,13 +273,18 @@ async def crawl(
             ):
                 snapshots[urlsplit(doc.url).path] = doc.body.decode("utf8", "replace")
             parsed = await render(doc, parsed)
+            if parsed.static_chars is not None and restricted(parsed):
+                report.stop_reason = "access_restricted"
+                return Failure(url=url, reason="access_restricted")
             if progress:
                 progress("parsed")
             return parsed
         except (AgentReadyError, ValueError, httpx.InvalidURL) as exc:
+            if alias:
+                return None
             logger.debug("Page failed (%s)", type(exc).__name__)
-            if isinstance(exc, WebsiteFetchError) and exc.rate_limited:
-                report.stop_reason = "rate_limited"
+            if isinstance(exc, WebsiteFetchError):
+                back_off(exc)
             return Failure(
                 url=url,
                 reason=type(exc).__name__,
@@ -270,10 +294,13 @@ async def crawl(
     async def batch(urls: list[str]) -> None:
         """Commit in BFS order, retaining finished siblings on deadline cancellation."""
         report.attempted += len(urls)
+        # Reserve siblings before launching so redirect timing cannot steal a slot.
+        requested.update((url, url) for url in urls)
         tasks = [asyncio.create_task(visit(url)) for url in urls]
         try:
             await asyncio.gather(*tasks)
         finally:
+            completed: list[Page] = []
             for url, task in zip(urls, tasks, strict=True):
                 item = candidates[url]
                 if task.cancelled():
@@ -283,15 +310,25 @@ async def crawl(
                 else:
                     task.cancel()
                     continue
-                if isinstance(result, Failure):
+                if result is None:
+                    item.outcome = "redirected"
+                    item.reason = "redirect_alias"
+                elif isinstance(result, Failure):
                     item.outcome = "failed"
                     item.reason, item.status = result.reason, result.status
                     report.failures.append(result)
                 else:
                     item.outcome = "analyzed"
                     report.pages.append(result)
-                    for link in result.links:
-                        discover(link.url)
+                    completed.append(result)
+            # Commit every completed sibling before a large link list can time out.
+            for page in completed:
+                for index, link in enumerate(page.links, 1):
+                    if index % 128 == 0:
+                        await asyncio.sleep(0)
+                    discover(link.url)
+                    if remaining_urls <= 0:
+                        break
 
     async def traverse() -> None:
         discover(seed)
@@ -358,8 +395,8 @@ async def crawl(
                             discover(entry)
                             if remaining_urls <= 0:
                                 return
-                    except WebsiteFetchError:
-                        report.stop_reason = "rate_limited"
+                    except WebsiteFetchError as exc:
+                        back_off(exc)
                         return
 
     try:
@@ -372,7 +409,7 @@ async def crawl(
                 if settings.check_llms:
                     try:
                         guide = await fetcher.fetch(
-                            root + "llms.txt", robots=True, allowed=permitted_path
+                            root + "llms.txt", markdown=True, allowed=permitted_path
                         )
                         report.llms = (
                             "markdown_heading"
@@ -383,8 +420,7 @@ async def crawl(
                         report.llms = (
                             "absent" if exc.status_code in {404, 410} else "unavailable"
                         )
-                        if exc.rate_limited:
-                            report.stop_reason = "rate_limited"
+                        back_off(exc)
                 if snapshots:
                     from agentready.evaluation.navigation import check_snapshot_link
 

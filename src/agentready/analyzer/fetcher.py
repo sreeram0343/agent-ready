@@ -143,12 +143,15 @@ class Fetcher:
         robots: bool = False,
         sitemap: bool = False,
         script: bool = False,
+        markdown: bool = False,
         allowed: RequestPolicy | None = None,
     ) -> Document:
         """Apply a total deadline across DNS, redirects and streamed reads."""
         try:
             async with asyncio.timeout(self.settings.request_timeout):
                 media = {"text/plain"} if robots else _XML if sitemap else _HTML
+                if markdown:
+                    media = {"text/plain", "text/markdown"}
                 if script:
                     media = {
                         "text/javascript",

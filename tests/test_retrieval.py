@@ -1,7 +1,7 @@
 """Check grounding, task budgets and evaluation metrics."""
 
 from agentready.analyzer.parser import parse_html
-from agentready.evaluation.accuracy import evaluate
+from agentready.evaluation.accuracy import _run, evaluate
 from agentready.evaluation.retrieval import classify, retrieve, sample, verify
 
 
@@ -51,3 +51,30 @@ def test_benchmark_accounting() -> None:
 def test_interstitial_is_not_a_destination() -> None:
     page = parse_html(b"<h1>Request blocked</h1><p>Help</p>", "https://site.example/")
     assert retrieve("heading", [page]).answer is None
+
+
+def test_price_requires_offer_context() -> None:
+    for text in ("Never send $40 to a caller.", "Save $40", "Price: $14 or $17"):
+        page = parse_html(text.encode(), "https://site.example/")
+        assert retrieve("price", [page]).answer is None
+    page = parse_html(b"Pricing: $39 per month", "https://site.example/")
+    assert retrieve("price", [page]).answer == "$39"
+
+
+def test_production_plan_independent_of_reference_query() -> None:
+    label, explicit, planned = _run(
+        "<h1>API documentation</h1><p>Getting started with the API</p><p>$10</p>",
+        "price",
+    )
+    assert label == "documentation"
+    assert explicit == "$10" and planned is None
+
+
+def test_challenge_body_and_captcha_documentation() -> None:
+    challenge = parse_html(
+        b"<h1>Welcome</h1><p>Please verify you are a human before continuing.</p>",
+        "https://site.example/",
+    )
+    assert retrieve("heading", [challenge]).answer is None
+    docs = parse_html(b"<h1>CAPTCHA integration guide</h1>", "https://site.example/")
+    assert retrieve("heading", [docs]).answer == "CAPTCHA integration guide"

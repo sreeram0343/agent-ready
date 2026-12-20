@@ -120,6 +120,7 @@ export default function Evidence({
           <small>
             {e.trials.filter((t) => t.status === "verified").length} verified /{" "}
             {e.trials.length} attempted
+            {e.task_coverage != null && " · " + e.task_coverage + "% measurable"}
           </small>
         </div>
       </div>

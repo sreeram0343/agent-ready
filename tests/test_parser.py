@@ -58,6 +58,16 @@ def test_empty() -> None:
     assert not page.links
 
 
+def test_advertised_interfaces_require_rel_or_segment() -> None:
+    page = parse_html(
+        b'<a href="/apiary">Bees</a><link rel="mcp" href="/agent/endpoint">', URL
+    )
+    assert page.advertised == ["mcp"]
+    assert parse_html(b'<link rel="service-desc" href="/spec">', URL).advertised == [
+        "api"
+    ]
+
+
 def test_declared_encoding() -> None:
     assert parse_html(b"<title>caf\xe9</title>", URL, "latin-1").title == "café"
 

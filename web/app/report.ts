@@ -32,6 +32,7 @@ export type Scan = Summary & {
       signals: string[];
       coverage: number;
       task_success: number | null;
+      task_coverage?: number | null;
       sampled: string[];
       limitations: string[];
       latency_ms?: number | null;

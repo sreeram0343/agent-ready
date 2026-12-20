@@ -1,6 +1,6 @@
 """Version two evaluation is conditional and evidence based."""
 
-from agentready.analyzer.crawler import CrawlReport
+from agentready.analyzer.crawler import CrawlReport, Outcome
 from agentready.analyzer.parser import parse_html
 from agentready.evaluation.readiness import evaluate
 from agentready.evaluation.retrieval import compare_prices
@@ -51,3 +51,42 @@ def test_compare_observed_prices() -> None:
     ]
     assert compare_prices(pages[:2]) is None
     assert "lower" in compare_prices(pages).comparison
+
+
+def test_partial_retrieval_and_comparison_do_not_inflate_score() -> None:
+    pages = [
+        parse_html(
+            f"<h1>Online shop</h1><p>Buy your next product online with free delivery</p><a href='/cart'>Cart</a><p>Price: ${cost}</p>".encode(),
+            f"https://site.example/{cost}",
+        )
+        for cost in (30, 10)
+    ]
+    report = evaluate(CrawlReport(pages=pages, attempted=2))
+    trial = next(t for t in report.trials if t.task == "price")
+    assert trial.comparison and "lower" in trial.comparison
+    assert len(report.trials) == 3
+    assert report.task_success == report.task_coverage == 33.33
+    check = next(c for c in report.checks if c.category == "retrieval")
+    assert check.state == "PARTIAL" and check.fraction is None
+    assert "1/3 tasks verified" in check.evidence
+
+
+def test_interstitials_and_redirect_aliases_excluded_from_access() -> None:
+    screen = parse_html(
+        b"<h1>Bot challenge</h1><p>Please enable JavaScript and cookies to continue.</p>",
+        "https://site.example/challenge",
+    )
+    blocked = evaluate(CrawlReport(pages=[screen], attempted=1))
+    assert blocked.score is None and not blocked.trials
+    assert "suspected_access_screen" in blocked.limitations
+    page = parse_html(b"<main>Content here</main>", "https://site.example/info")
+    partial = evaluate(
+        CrawlReport(
+            pages=[page, screen],
+            attempted=3,
+            urls=[Outcome(path="/alias", outcome="redirected")],
+        )
+    )
+    check = next(c for c in partial.checks if c.category == "crawl_access")
+    assert check.state == "PASS" and check.evidence.startswith("1/1")
+    assert check.paths == ["/challenge"]
