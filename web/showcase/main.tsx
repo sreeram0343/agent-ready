@@ -155,8 +155,8 @@ function Showcase() {
               select={(id) => show(demo.find((s) => s.id === id)!)}
             />
             <p className="muted py-6">
-              Scores average successfully parsed pages. Each category
-              contributes 50%.
+              Site scores average measured categories. Page diagnostics use
+              equal weights for discovery and semantics.
             </p>
           </motion.main>
         ) : (

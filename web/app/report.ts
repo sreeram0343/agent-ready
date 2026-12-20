@@ -21,7 +21,52 @@ type Page = {
   };
 };
 export type Scan = Summary & {
+  timeline?: string[];
+  notice?: string;
   report: {
+    evaluation?: {
+      version: string;
+      classification: string;
+      purpose: string;
+      architecture: string;
+      signals: string[];
+      coverage: number;
+      task_success: number | null;
+      sampled: string[];
+      limitations: string[];
+      latency_ms?: number | null;
+      provider_cost_usd: number;
+      model_tokens: number;
+      rejected_candidates: number;
+      checks: {
+        category: string;
+        state: string;
+        evidence: string;
+        paths: string[];
+        fraction: number | null;
+      }[];
+      trials: {
+        task: string;
+        status: string;
+        inspected: string[];
+        path: string | null;
+        passage: number | null;
+        elapsed_ms?: number | null;
+        comparison?: string | null;
+        digest?: string | null;
+      }[];
+    } | null;
+    discovered?: number | null;
+    skipped?: number | null;
+    crawl_ms?: number;
+    retries?: number;
+    stop_reason?: string | null;
+    urls?: {
+      path: string;
+      outcome: string;
+      reason: string | null;
+      status: number | null;
+    }[];
     attempted: number;
     failed: number;
     blocked: number;

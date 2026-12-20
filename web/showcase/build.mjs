@@ -43,6 +43,7 @@ if (
         "app/report.ts",
         "app/brand.tsx",
         "app/dashboard.tsx",
+        "app/evidence.tsx",
         "app/demo.json",
       ].includes(path),
   )

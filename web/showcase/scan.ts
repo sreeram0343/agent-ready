@@ -5,6 +5,9 @@ const stages: Record<string, string> = {
   policy_checked: "Fetching public HTML",
   downloaded: "Reading page structure",
   parsed: "Page parsed",
+  classified: "Website classified",
+  task_checked: "Retrieval task checked",
+  verified: "Evidence verified",
   scoring: "Calculating readiness",
 };
 
@@ -24,6 +27,7 @@ export async function readScan(
     throw new ScanError("The scanner is unavailable. Please try again.");
   // Network chunks can split a Unicode character or contain several JSON events.
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const timeline: string[] = [];
   let pending = "",
     count = 0;
   try {
@@ -35,19 +39,28 @@ export async function readScan(
       pending = lines.pop()!;
       for (const line of lines) {
         const event = JSON.parse(line);
-        if (event.stage === "error") throw new ScanError(event.message);
+        if (event.stage === "error") {
+          if (event.scan?.report?.evaluation && URL.canParse(event.scan.target))
+            return { ...event.scan, notice: event.message, timeline };
+          throw new ScanError(event.message);
+        }
         if (
           event.stage === "complete" &&
           event.scan?.report?.pages?.length &&
           URL.canParse(event.scan.target)
         )
-          return event.scan;
+          return event.scan.report.evaluation
+            ? { ...event.scan, timeline }
+            : event.scan;
         if (event.stage === "parsed") count++;
-        if (Object.hasOwn(stages, event.stage))
+        if (Object.hasOwn(stages, event.stage)) {
+          if (!["parsed", "downloaded"].includes(event.stage) || count <= 1)
+            timeline.push(stages[event.stage]);
           progress(
             stages[event.stage] +
               (count ? " · " + count + (count === 1 ? " page" : " pages") : ""),
           );
+        }
       }
     }
     throw new ScanError("The scan ended early. Please try again.");

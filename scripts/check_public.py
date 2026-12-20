@@ -74,6 +74,13 @@ async def verify(url: str, revision: str) -> None:
                 )
             await page.locator(".metric").last.click()
             await page.get_by_text("Worth 50%", exact=False).wait_for()
+            await page.get_by_role("button", name="Agent trace").click()
+            await page.get_by_text("Answer SHA-256", exact=False).first.wait_for()
+            await page.get_by_role("button", name="Site paths").click()
+            await page.get_by_label("Filter paths").fill("guide")
+            await page.get_by_role("button", name="/guides", exact=True).click()
+            assert await page.get_by_label("Page path").input_value() == "1"
+            await page.get_by_role("button", name="Checks", exact=True).click()
             await page.locator(".pageBars button").nth(1).click()
             assert await page.get_by_label("Page path").input_value() == "1"
             await page.locator("summary").nth(1).click()

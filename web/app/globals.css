@@ -1,4 +1,19 @@
 @import "tailwindcss";
+.evidence {
+  overflow-wrap: anywhere;
+}
+.breakdown {
+  display: grid;
+  gap: 0 32px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+}
+.breakdown .check {
+  align-items: flex-start;
+  padding-block: 16px;
+}
+.breakdown .check > b {
+  max-width: 100px;
+}
 
 :root {
   --paper: #fff;

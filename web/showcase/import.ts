@@ -34,9 +34,9 @@ export function importReport(json: string, timestamp: number): Scan {
   if (
     !Array.isArray(data.pages) ||
     !data.pages.length ||
-    data.pages.length > 100
+    data.pages.length > 5000
   )
-    throw Error("Expected 1–100 scored pages");
+    throw Error("Expected 1–5000 scored pages");
   const target = new URL(text(data.pages[0].url)).origin;
   const pages = data.pages.map(
     (page: {
@@ -69,7 +69,7 @@ export function importReport(json: string, timestamp: number): Scan {
     id: "local",
     target,
     created_at: new Date(timestamp).toISOString(),
-    score: number(data.site_score, 100),
+    score: data.site_score === null ? null : number(data.site_score, 100),
     report: {
       pages,
       attempted: number(data.attempted),

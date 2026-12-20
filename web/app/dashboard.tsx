@@ -2,6 +2,7 @@
 
 import { animate, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
+import Evidence, { Example } from "./evidence";
 import { average, fixes, previous, type Scan, type Summary } from "./report";
 
 const date = (value: string) =>
@@ -140,12 +141,19 @@ export default function Dashboard({
               {metric === "discoverability"
                 ? "How easily agents can identify and navigate your pages."
                 : "How clearly HTML describes structure and controls."}{" "}
-              Worth 50% of the site score.
+              Worth 50% of the page diagnostic. The site score uses measured
+              readiness checks.
             </p>
           )}
         </div>
         <div className="stats grid content-center gap-2">
           {[
+            ...(current.report.discovered != null
+              ? [
+                  ["Discovered", current.report.discovered],
+                  ["Skipped", current.report.skipped ?? 0],
+                ]
+              : []),
             ["Pages scored", pages.length + " / " + attempted],
             ["Failed attempts", failed],
             ["Blocked URLs", blocked],
@@ -157,12 +165,21 @@ export default function Dashboard({
           ))}
         </div>
       </section>
+      <Evidence
+        scan={current}
+        inspect={(index) => {
+          setActive(index);
+          document
+            .getElementById("page-evidence")
+            ?.scrollIntoView({ behavior: "smooth" });
+        }}
+      />
       <div className="grid lg:grid-cols-[1.2fr_1fr] gap-5 mt-5 items-start">
         <section className="panel">
           <h2>
             Priority fixes <span className="pill">{groups.length}</span>
           </h2>
-          <p className="muted">Ranked by the number of affected pages</p>
+          <p className="muted">Page diagnostics ranked by reach</p>
           {!groups.length && (
             <p className="mt-6">
               {pages.length
@@ -184,11 +201,12 @@ export default function Dashboard({
                   <li key={j}>{item}</li>
                 ))}
               </ul>
+              <Example rule={finding.rule} />
             </details>
           ))}
         </section>
         <section className="panel">
-          <h2>Page evidence</h2>
+          <h2 id="page-evidence">Page evidence</h2>
           <p className="muted">Inspect the checks behind each page score</p>
           {pages.length > 0 && (
             <>

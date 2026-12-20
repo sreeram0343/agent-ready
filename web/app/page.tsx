@@ -138,8 +138,8 @@ export default function Home() {
           <p>No scans yet. Enter an approved origin to start.</p>
         )}
         <footer className="mt-6 text-xs">
-          {token ? "Latest 100 scans · " : "Synthetic scans · "}Scores average
-          successfully parsed pages. Each category contributes 50%.
+          {token ? "Latest 100 scans · " : "Synthetic scans · "}Readiness
+          averages measured categories. Page diagnostics are separate.
         </footer>
       </main>
     </>
