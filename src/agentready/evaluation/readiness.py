@@ -33,7 +33,7 @@ class Measurement(BaseModel):
 
 
 class Evaluation(BaseModel):
-    version: str = "2.1.1"
+    version: str = "2.2"
     classification: str
     purpose: str
     architecture: str
@@ -65,11 +65,6 @@ def evaluate(
     interstitials = {p.url for p in result.pages if restricted(p)}
     usable = [p for p in pages if p.url not in interstitials and p.passages]
     kind, signals = classify(usable)
-    if kind == "commerce" and any(
-        tokens(" ".join(p.passages)) & {"seller", "sellers", "marketplace", "vendors"}
-        for p in usable
-    ):
-        kind = "marketplace"
     purpose, plan = PURPOSES["commerce" if kind == "marketplace" else kind]
     if progress:
         progress("classified")

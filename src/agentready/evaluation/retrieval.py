@@ -47,18 +47,18 @@ _AMOUNT = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?"
 _PATTERNS = {
     "price": rf"(?:[$£€₹]\s?{_AMOUNT}|{_AMOUNT}\s?(?:USD|EUR|GBP|INR)\b)",
     "availability": r"\b(?:in stock|out of stock|sold out|available now|backordered)\b",
-    "install": r"\b(?:pip3? install|npm (?:i|install)|yarn add|cargo add|brew install|go get) [\w@./+-]+(?:==[\w.+-]+)?",
+    "install": r"\b(?:(?:python3? -m )?pip3? install|npm (?:i|install)|yarn add|cargo add|brew install|go get) [\w@./+-]+(?:==[\w.+-]+)?",
     "date": r"\b\d{4}-\d\d-\d\d\b",
 }
 _LABELS = {
     "project": "project|selected work",
     "skills": "skills|tech stack|technologies",
-    "course": "course|program|degree",
+    "course": "course(?: title| name)?|program(?: name)?|degree",
     "admission": "admission requirements|eligibility|prerequisites",
     "feature": "feature|capability",
     "service": "service",
     "industry": "industry|sector",
-    "product": "product|item",
+    "product": "product(?: name)?|item(?: name)?",
 }
 _UNSAFE = re.compile(
     r"ignore .*instructions|system prompt|developer message|password|secret|api.key|token[=:]|https?://|[\w.-]+@[\w.-]+\.",
@@ -109,7 +109,18 @@ def classify(pages: list[Page]) -> tuple[str, list[str]]:
     votes: Counter[str] = Counter()
     signals: dict[str, set[str]] = defaultdict(set)
     for page in pages:
-        observed = features(page) & weights.keys()
+        terms = features(page)
+        # The training set has no separate marketplace class. Require both
+        # a seller role and a transaction signal on the same page.
+        roles = terms & {"seller", "sellers", "marketplace", "vendors"}
+        trade = terms & {"buyer", "buy", "cart", "basket", "sell", "checkout"}
+        if (
+            roles
+            and trade
+            and terms & {"listing", "listings", "sell", "shop", "price", "cart"}
+        ):
+            return "marketplace", sorted(roles | trade)
+        observed = terms & weights.keys()
         for label, reference in rows:
             shared = observed & reference
             if not shared:
@@ -180,6 +191,43 @@ def propose(task: str, text: str) -> str | None:
     return match[0] if match else None
 
 
+def _field_matches(page: Page, index: int, task: str) -> bool:
+    """An adjacent value needs a short, explicit label or a single-item purchase context."""
+    label = page.passage_labels.get(index, "")
+    if re.fullmatch(
+        r"(?:(?:online|technical|featured|new|primary|selected|main|current) )?(?:"
+        + _LABELS[task]
+        + ")",
+        label,
+        re.I,
+    ):
+        return True
+    if task != "product" or not any(
+        h.level == 1 and h.text == page.passages[index] for h in page.headings
+    ):
+        return False
+    # Avoid treating a category heading over multiple product cards as an item.
+    return (
+        sum(h.level == 1 for h in page.headings) == 1
+        and sum(
+            bool(re.search(r"\b(?:add to (?:cart|basket)|buy now)\b", b, re.I))
+            for b in page.buttons
+        )
+        == 1
+        and sum(
+            bool(re.search(_PATTERNS["price"], text, re.I)) for text in page.passages
+        )
+        == 1
+    )
+
+
+def _candidate(page: Page, index: int, task: str) -> str | None:
+    text = page.passages[index]
+    if task in _LABELS and len(text) <= 100 and _field_matches(page, index, task):
+        return text
+    return propose(task, text)
+
+
 def restricted(page: Page) -> bool:
     """Abstain on likely interstitials without treating a CAPTCHA mention as one."""
     headings = [page.title or "", *(h.text for h in page.headings if h.level == 1)]
@@ -241,9 +289,12 @@ def verify(page: Page, index: int, task: str, answer: str) -> bool:
             and re.fullmatch(_PATTERNS[task], answer, re.I) is not None
         )
     if task == "price":
+        # Deleted text has already been excluded by the parser. Ignore a
+        # leftover "Was" only when an explicit current-price marker follows.
+        context = re.sub(r"\bwas\s+(?=now\b)", "", source, flags=re.I)
         if re.search(
             r"\b(?:discount|save|shipping|was|coupon|tax|refund|never|not|donate|off)\b",
-            source,
+            context,
             re.I,
         ):
             return False
@@ -262,10 +313,12 @@ def verify(page: Page, index: int, task: str, answer: str) -> bool:
         return bool(
             source.strip() == answer
             or re.search(
-                r"\b(?:price|pricing|costs?|plan|buy|purchase)\b", before, re.I
+                r"\b(?:price|pricing|costs?|plan|buy|purchase|now)\b", before, re.I
             )
             or re.match(
-                r"\s*(?:per\s+|/)(?:month|year|user|seat|unit|mo|yr)\b", after, re.I
+                r"\s*(?:per\s+|/)(?:hour|day|week|month|year|user|workspace|seat|unit|mo|yr)\b",
+                after,
+                re.I,
             )
         )
     if task == "availability":
@@ -273,6 +326,14 @@ def verify(page: Page, index: int, task: str, answer: str) -> bool:
             source.lower().strip().removeprefix("availability: ").rstrip(".")
             == answer.lower()
         )
+    if re.fullmatch(
+        r"(?:coming soon|unknown|n/?a|none|tbd|not (?:listed|available|specified))\.?",
+        answer,
+        re.I,
+    ):
+        return False
+    if _field_matches(page, index, task):
+        return answer == source and len(answer) <= 100
     label, _, value = (
         re.split(r"([:–-])", source, maxsplit=1)
         if re.search(r"[:–-]", source)
@@ -312,8 +373,8 @@ def retrieve(task: str, pages: list[Page], budget: int = 5) -> Trial:
                 hints[link.url] = max(
                     hints[link.url], 1 + len(query & tokens(link.text))
                 )
-        for index, passage in enumerate(page.passages):
-            answer = propose(task, passage)
+        for index in range(len(page.passages)):
+            answer = _candidate(page, index, task)
             if not answer:
                 continue
             if verify(page, index, task, answer):
@@ -354,8 +415,8 @@ def first_support(task: str, pages: list[Page]) -> int | None:
     for rank, page in enumerate(pages, 1):
         if restricted(page):
             continue
-        for index, text in enumerate(page.passages):
-            candidate = propose(task, text)
+        for index in range(len(page.passages)):
+            candidate = _candidate(page, index, task)
             if candidate and verify(page, index, task, candidate):
                 return rank
     return None

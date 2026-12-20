@@ -107,6 +107,55 @@ def test_published_date_requires_direct_context() -> None:
         assert retrieve("date", [page]).answer is None
 
 
+def test_relationships_survive_inline_markup_without_leaking_fields() -> None:
+    page = parse_html(
+        b"<h1>The <em>blue</em> book</h1>"
+        b"<dl><dt>Sector</dt><dd>Clean <b>energy</b></dd></dl>"
+        b"<table><tr><th>Course</th><td>Storytelling</td></tr></table>"
+        b"<h2>Skills</h2><p>Drawing and editing</p>",
+        "https://site.example/",
+    )
+    assert retrieve("heading", [page]).answer == "The blue book"
+    assert retrieve("industry", [page]).answer == "Clean energy"
+    assert retrieve("course", [page]).answer == "Storytelling"
+    assert retrieve("skills", [page]).answer == "Drawing and editing"
+    assert "passage_labels" not in page.model_dump()
+    assert not verify(page, 2, "industry", "energy")
+
+
+def test_deleted_hidden_and_nonadjacent_evidence_is_not_retrievable() -> None:
+    page = parse_html(
+        b"<p>Was <del>$90</del> now <strong>$18</strong></p>"
+        b"<p>Not <em>in stock</em></p>"
+        b"<dl><dt hidden>Industry</dt><dd>Steel</dd></dl>"
+        b"<h2>Skills</h2><hr><p>Accounting</p>"
+        b"<h2>Project</h2><p>Coming soon</p>",
+        "https://site.example/",
+    )
+    assert retrieve("price", [page]).answer == "$18"
+    for task in ("industry", "skills", "project", "availability"):
+        assert retrieve(task, [page]).answer is None
+
+
+def test_item_identity_requires_unambiguous_purchase_controls() -> None:
+    item = b"<h1>Oak desk</h1><button>Add to cart</button><span>$55</span>"
+    page = parse_html(item, "https://site.example/")
+    assert retrieve("product", [page]).answer == "Oak desk"
+    multiple = parse_html(item + b"<p>$60</p>", "https://site.example/")
+    assert retrieve("product", [multiple]).answer is None
+
+
+def test_marketplace_requires_trade_context_and_role() -> None:
+    page = parse_html(
+        b"<h1>Local sellers</h1><p>Interviews</p>", "https://site.example/"
+    )
+    assert classify([page])[0] != "marketplace"
+    listing = parse_html(
+        b"<h1>Browse listings</h1><p>Buy from sellers</p>", "https://site.example/"
+    )
+    assert classify([listing])[0] == "marketplace"
+
+
 def test_production_plan_independent_of_reference_query() -> None:
     label, explicit, planned = _run(
         "<h1>API documentation</h1><p>Getting started with the API</p><p>$10</p>",

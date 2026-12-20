@@ -64,6 +64,7 @@ class Page(BaseModel):
     structured_data: list[JsonValue]
     # Transient retrieval context must not leak into reports or stored snapshots.
     passages: list[str] = Field(default_factory=list, exclude=True)
+    passage_labels: dict[int, str] = Field(default_factory=dict, exclude=True)
     dates: list[str] = Field(default_factory=list, exclude=True)
     advertised: list[str] = Field(default_factory=list, exclude=True)
     scripts: list[str] = Field(default_factory=list, exclude=True)
@@ -111,6 +112,61 @@ def _text(tag: Tag) -> str:
     return tag.get_text(" ", strip=True)
 
 
+def _passages(body: Tag) -> tuple[list[str], dict[int, str]]:
+    """Keep inline emphasis together and preserve explicit HTML label relationships."""
+    groups: list[tuple[Tag | None, str]] = []
+    join = {"h1", "h2", "h3", "h4", "h5", "h6", "dt", "dd", "th", "td", "p", "pre"}
+    for node in body.find_all(string=True):
+        if type(node) is not NavigableString or not node.strip():
+            continue
+        block = None
+        for parent in node.parents:
+            if (
+                parent.name
+                in {
+                    "script",
+                    "style",
+                    "template",
+                    "noscript",
+                    "title",
+                    "s",
+                    "strike",
+                    "del",
+                }
+                or parent.has_attr("hidden")
+                or parent.get("aria-hidden") == "true"
+            ):
+                break
+            if block is None and parent.name in join:
+                block = parent
+        else:
+            # Loop completion means no ancestor hid or invalidated the text.
+            value = " ".join(node.split())
+            if block is not None and groups and groups[-1][0] is block:
+                value = groups.pop()[1] + " " + value
+            elif len(groups) == 300:
+                break
+            groups.append((block, value if len(value) <= 400 else value[:399] + "…"))
+
+    labels: dict[int, str] = {}
+    for index, (tag, _) in enumerate(groups):
+        if not index or tag is None:
+            continue
+        previous, label = groups[index - 1]
+        if (
+            previous is None
+            or len(label) > 60
+            or tag.find_previous_sibling() is not previous
+        ):
+            continue
+        pair = (previous.name, tag.name)
+        if pair in {("dt", "dd"), ("th", "td")} or (
+            "p" in pair and any(name in {"h2", "h3", "h4"} for name in pair)
+        ):
+            labels[index] = label.rstrip(":")
+    return [value for _, value in groups], labels
+
+
 def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
     """Recover imperfect HTML with lxml and resolve links against the first base."""
     url = validate_url(url)
@@ -153,27 +209,10 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
         for node in controls
     )
     scripts = soup.select('script:not([type="application/ld+json" i])')
-    base_body = soup.body or soup
-    passages = []
-    for node in base_body.find_all(string=True):
-        if len(passages) >= 300:
-            break
-        if (
-            type(node) is not NavigableString
-            # lxml may place a malformed document's main landmark inside head.
-            or node.find_parent(["script", "style", "template", "noscript", "title"])
-            or node.find_parent(hidden=True)
-            or node.find_parent(attrs={"aria-hidden": "true"})
-        ):
-            continue
-        value = " ".join(node.split())
-        # Preserve the size bound without passing clipped text off as a full answer.
-        if len(value) > 400:
-            value = value[:399] + "…"
-        if value:
-            passages.append(value)
+    passages, passage_labels = _passages(soup.body or soup)
     return Page(
         passages=passages,
+        passage_labels=passage_labels,
         advertised=_advertisements(soup, base),
         dates=[_text(tag) for tag in soup.select("time")],
         scripted=bool(scripts),
