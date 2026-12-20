@@ -14,6 +14,7 @@ from agentready.evaluation.retrieval import (
     Trial,
     classify,
     compare_prices,
+    first_support,
     restricted,
     retrieve,
     sample,
@@ -32,7 +33,7 @@ class Measurement(BaseModel):
 
 
 class Evaluation(BaseModel):
-    version: Literal["2.0"] = "2.0"
+    version: str = "2.1"
     classification: str
     purpose: str
     architecture: str
@@ -76,15 +77,13 @@ def evaluate(
     measured = []
     for task in plan if usable else ():
         trial = retrieve(task, usable)
+        trial.baseline_rank = first_support(task, usable)
         trials.append(trial)
         # The same extractor can confirm a budget miss in the larger sample.
         # It cannot establish independent truth for an unobserved answer.
         if trial.status == "verified":
             measured.append(True)
-        elif (
-            trial.status == "budget_exhausted"
-            and retrieve(task, usable, len(usable)).status == "verified"
-        ):
+        elif trial.baseline_rank is not None:
             measured.append(False)
         if progress:
             progress("task_checked")
@@ -97,6 +96,10 @@ def evaluate(
                 trial.comparison = comparison.comparison
     checks: list[Measurement] = []
     limitations = list(result.warnings)
+    if kind == "unknown":
+        limitations.append("purpose_uncertain")
+    if not measured:
+        limitations.append("no_observable_task_target")
     if result.stop_reason != "frontier_exhausted":
         limitations.append(result.stop_reason)
     if len(pages) < len(result.pages):
@@ -340,7 +343,12 @@ def evaluate(
         progress("verified")
     eligible = [c for c in checks if c.state != "NOT_APPLICABLE"]
     values = [c.fraction for c in eligible if c.fraction is not None]
-    enough = any(sum(map(len, p.passages)) >= 40 for p in usable) and len(values) >= 4
+    enough = (
+        kind != "unknown"
+        and bool(measured)
+        and any(sum(map(len, p.passages)) >= 40 for p in usable)
+        and len(values) >= 4
+    )
     if not enough:
         limitations.append("insufficient_evidence")
     return Evaluation(

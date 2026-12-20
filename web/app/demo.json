@@ -333,7 +333,7 @@
       "urls": [],
       "warnings": [],
       "evaluation": {
-        "version": "2.0",
+        "version": "2.1",
         "classification": "documentation",
         "purpose": "Learn to use a tool",
         "architecture": "static_html",
@@ -468,6 +468,8 @@
         ],
         "trials": [
           {
+            "baseline_rank": 2,
+            "supported_value": null,
             "rejected": 0,
             "comparison": null,
             "task": "install",
@@ -870,7 +872,7 @@
       "urls": [],
       "warnings": [],
       "evaluation": {
-        "version": "2.0",
+        "version": "2.1",
         "classification": "documentation",
         "purpose": "Learn to use a tool",
         "architecture": "static_html",
@@ -1013,6 +1015,8 @@
         ],
         "trials": [
           {
+            "baseline_rank": 2,
+            "supported_value": null,
             "rejected": 0,
             "comparison": null,
             "task": "install",

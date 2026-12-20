@@ -125,6 +125,9 @@ def classify(pages: list[Page]) -> tuple[str, list[str]]:
     if not top or (len(top) > 1 and top[0][1] < 1.2 * top[1][1]):
         return "unknown", []
     label = top[0][0]
+    # A single shared term (for instance "public") is not enough to infer purpose.
+    if len(signals[label]) < 2:
+        return "unknown", []
     return label, sorted(signals[label])[:8]
 
 
@@ -146,6 +149,8 @@ def sample(pages: list[Page], limit: int) -> list[Page]:
 
 
 class Trial(BaseModel):
+    baseline_rank: int | None = None
+    supported_value: str | None = None
     rejected: int = 0
     elapsed_ms: float | None = None
     comparison: str | None = None
@@ -308,6 +313,10 @@ def retrieve(task: str, pages: list[Page], budget: int = 5) -> Trial:
                     path=path,
                     passage=index + 1,
                     answer=answer,
+                    # Only tightly validated values are eligible for public display.
+                    supported_value=answer
+                    if task in {"availability", "price", "date"} and len(answer) <= 32
+                    else None,
                     digest=sha256(answer.encode()).hexdigest(),
                 )
             rejected += 1
@@ -325,6 +334,18 @@ def retrieve(task: str, pages: list[Page], budget: int = 5) -> Trial:
         rejected=rejected,
         elapsed_ms=round((perf_counter() - started) * 1000, 3),
     )
+
+
+def first_support(task: str, pages: list[Page]) -> int | None:
+    """Find the first supported answer in sample order, without search hints."""
+    for rank, page in enumerate(pages, 1):
+        if restricted(page):
+            continue
+        for index, text in enumerate(page.passages):
+            candidate = propose(task, text)
+            if candidate and verify(page, index, task, candidate):
+                return rank
+    return None
 
 
 def compare_prices(pages: list[Page]) -> Trial | None:

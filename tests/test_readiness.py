@@ -90,3 +90,23 @@ def test_interstitials_and_redirect_aliases_excluded_from_access() -> None:
     check = next(c for c in partial.checks if c.category == "crawl_access")
     assert check.state == "PASS" and check.evidence.startswith("1/1")
     assert check.paths == ["/challenge"]
+
+
+def test_single_word_match_does_not_assign_a_sector() -> None:
+    page = parse_html(
+        b"<h1>Find a route</h1><p>Explore public footpaths and mountain trails near lakes.</p>",
+        "https://site.example/",
+    )
+    result = evaluate(CrawlReport(pages=[page], attempted=1))
+    assert result.classification == "unknown" and result.score is None
+    assert "purpose_uncertain" in result.limitations
+
+
+def test_no_score_for_documentation_without_task_evidence() -> None:
+    page = parse_html(
+        b"<h1>API documentation</h1><p>Read the developer guide for the latest SDK and API details.</p>",
+        "https://site.example/",
+    )
+    result = evaluate(CrawlReport(pages=[page], attempted=1))
+    assert result.classification == "documentation" and result.score is None
+    assert "no_observable_task_target" in result.limitations

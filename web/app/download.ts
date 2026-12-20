@@ -77,6 +77,8 @@ export function snapshot(scan: Scan): Scan {
           inspected: trial.inspected.map(path),
           path: trial.path ? path(trial.path) : null,
           passage: trial.passage,
+          baseline_rank: trial.baseline_rank,
+          supported_value: trial.supported_value,
           elapsed_ms: trial.elapsed_ms,
           comparison: trial.comparison,
           digest: trial.digest,

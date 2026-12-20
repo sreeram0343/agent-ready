@@ -52,6 +52,8 @@ export type Scan = Summary & {
         inspected: string[];
         path: string | null;
         passage: number | null;
+        baseline_rank?: number | null;
+        supported_value?: string | null;
         elapsed_ms?: number | null;
         comparison?: string | null;
         digest?: string | null;

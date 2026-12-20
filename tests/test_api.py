@@ -198,7 +198,7 @@ async def test_background_persistence(client: AsyncClient, site: "Site") -> None
     assert job["state"] == "completed"
     assert (await client.get("/scans/" + job["scan_id"])).json()["report"][
         "evaluation"
-    ]["version"] == "2.0"
+    ]["version"] == "2.1"
     assert (await client.delete(path)).status_code == 409
 
 

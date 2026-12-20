@@ -120,7 +120,8 @@ export default function Evidence({
           <small>
             {e.trials.filter((t) => t.status === "verified").length} verified /{" "}
             {e.trials.length} attempted
-            {e.task_coverage != null && " · " + e.task_coverage + "% measurable"}
+            {e.task_coverage != null &&
+              " · " + e.task_coverage + "% measurable"}
           </small>
         </div>
       </div>
@@ -192,8 +193,9 @@ export default function Evidence({
                 </b>
                 <p>
                   {t.inspected.length} snapshots
-                  {t.elapsed_ms != null ? " · " + t.elapsed_ms + " ms" : ""} ·{" "}
-                  {t.inspected.join(" → ")}
+                  {t.elapsed_ms != null
+                    ? " · " + t.elapsed_ms + " ms"
+                    : ""} · {t.inspected.join(" → ")}
                 </p>
                 {t.path && (
                   <p className="muted">
@@ -202,6 +204,14 @@ export default function Evidence({
                   </p>
                 )}
                 {t.digest && <small>Answer SHA-256 · {t.digest}</small>}
+                {t.supported_value && (
+                  <p>Verified value · {t.supported_value}</p>
+                )}
+                {t.baseline_rank != null && (
+                  <p className="muted">
+                    First support in sample order · snapshot {t.baseline_rank}
+                  </p>
+                )}
               </div>
             </div>
           ))}
