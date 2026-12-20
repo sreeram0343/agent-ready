@@ -9,6 +9,8 @@ from agentready.analyzer.parser import parse_html
 from agentready.evaluation.readiness import evaluate as assess
 from agentready.evaluation.retrieval import retrieve
 
+SPLITS = ("development", "holdout", "challenge")
+
 
 def _run(html: str, task: str) -> tuple[str, str | None, str | None]:
     """Run the production planner without labels before testing the supplied query."""
@@ -22,7 +24,7 @@ def _run(html: str, task: str) -> tuple[str, str | None, str | None]:
 
 def evaluate(split: str) -> dict:
     """Micro-average class decisions, counting abstentions as missed known labels."""
-    if split not in {"development", "holdout"}:
+    if split not in SPLITS:
         raise ValueError("Unknown split")
     counts: Counter[str] = Counter()
     mistakes = []
@@ -45,6 +47,7 @@ def evaluate(split: str) -> dict:
         counts["correct"] += answer == expected and expected is not None
         counts["end_to_end"] += planned == expected and expected is not None
         counts["false_answers"] += answer is not None and answer != expected
+        counts["false_planned"] += planned is not None and planned != expected
         counts["correct_abstentions"] += answer is None and expected is None
         if prediction != label or answer != expected or planned != expected:
             mistakes.append(i)
@@ -52,6 +55,8 @@ def evaluate(split: str) -> dict:
     return {
         "split": split,
         "cases": len(lines),
+        "true_positives": tp,
+        "false_negatives": fn,
         "precision": tp / max(1, tp + fp),
         "recall": tp / max(1, tp + fn),
         "f1": 2 * tp / max(1, 2 * tp + fp + fn),
@@ -60,6 +65,9 @@ def evaluate(split: str) -> dict:
         "answer_accuracy": counts["correct"] / max(1, counts["answerable"]),
         "adaptive_task_accuracy": counts["end_to_end"] / max(1, counts["answerable"]),
         "answerable": counts["answerable"],
+        "answers_correct": counts["correct"],
+        "adaptive_correct": counts["end_to_end"],
+        "adaptive_false_answers": counts["false_planned"],
         "false_answers": counts["false_answers"],
         "correct_abstentions": counts["correct_abstentions"],
         "review_rows": mistakes,
@@ -67,6 +75,4 @@ def evaluate(split: str) -> dict:
 
 
 if __name__ == "__main__":
-    print(
-        json.dumps([evaluate(split) for split in ("development", "holdout")], indent=2)
-    )
+    print(json.dumps([evaluate(split) for split in SPLITS], indent=2))

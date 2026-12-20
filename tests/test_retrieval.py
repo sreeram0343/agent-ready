@@ -48,6 +48,21 @@ def test_benchmark_accounting() -> None:
     assert 0 <= results["adaptive_task_accuracy"] <= results["answer_accuracy"] <= 1
 
 
+def test_challenge_keeps_misses_and_wrong_answers_distinct() -> None:
+    report = evaluate("challenge")
+    assert report["cases"] == 20 and report["answerable"] == 15
+    assert report["true_positives"] + report["false_negatives"] == 19
+    assert report["answer_accuracy"] == report["answers_correct"] / 15
+    assert report["adaptive_task_accuracy"] == report["adaptive_correct"] / 15
+    assert report["adaptive_false_answers"] <= report["false_answers"]
+    assert (
+        report["answers_correct"]
+        + report["false_answers"]
+        + report["correct_abstentions"]
+        <= 20
+    )
+
+
 def test_interstitial_is_not_a_destination() -> None:
     page = parse_html(b"<h1>Request blocked</h1><p>Help</p>", "https://site.example/")
     assert retrieve("heading", [page]).answer is None

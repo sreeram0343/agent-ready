@@ -67,3 +67,5 @@ the corresponding need appears.
 - [x] Require purpose and task evidence for scores and compare retrieval to sample order.
 - [ ] Evaluate labeled development and held-out cases and check the complete flow.
 - [x] Freeze 40 development and 20 held-out synthetic HTML cases with explicit labels.
+- [x] Measure the frozen evaluator against a separate 20-page challenge before error analysis.
+- [ ] Improve evidence retrieval from realistic HTML and repeat validation on new unseen cases.
