@@ -1,7 +1,9 @@
 """Check grounding, task budgets and evaluation metrics."""
 
+from pathlib import Path
+
 from agentready.analyzer.parser import parse_html
-from agentready.evaluation.accuracy import _run, evaluate
+from agentready.evaluation.accuracy import SPLITS, _run, evaluate
 from agentready.evaluation.retrieval import classify, retrieve, sample, verify
 
 
@@ -46,6 +48,26 @@ def test_benchmark_accounting() -> None:
     assert results["cases"] == 20 and results["repeatability"] == 1
     assert results["false_positives"] <= len(results["review_rows"])
     assert 0 <= results["adaptive_task_accuracy"] <= results["answer_accuracy"] <= 1
+
+
+def test_validation_documents_are_disjoint_and_metrics_reconcile() -> None:
+    import agentready.evaluation.accuracy as accuracy
+
+    root = Path(accuracy.__file__).parent
+    seen: set[str] = set()
+    for name in SPLITS:
+        for row in (root / f"{name}.tsv").read_text(encoding="utf-8").splitlines():
+            _, _, _, html = row.split("\t")
+            assert html not in seen
+            seen.add(html)
+
+    report = evaluate("validation")
+    assert report["cases"] == 24 and report["answerable"] == 18
+    assert report["true_positives"] + report["false_negatives"] == 23
+    assert report["adaptive_correct"] <= report["answers_correct"] <= 18
+    assert report["correct_abstentions"] <= 6
+    assert report["false_answers"] >= 6 - report["correct_abstentions"]
+    assert report["repeatability"] == 1
 
 
 def test_challenge_keeps_misses_and_wrong_answers_distinct() -> None:

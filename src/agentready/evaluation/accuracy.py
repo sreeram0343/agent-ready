@@ -9,7 +9,7 @@ from agentready.analyzer.parser import parse_html
 from agentready.evaluation.readiness import evaluate as assess
 from agentready.evaluation.retrieval import retrieve
 
-SPLITS = ("development", "holdout", "challenge")
+SPLITS = ("development", "holdout", "challenge", "validation")
 
 
 def _run(html: str, task: str) -> tuple[str, str | None, str | None]:
