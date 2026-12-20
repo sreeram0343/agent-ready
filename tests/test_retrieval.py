@@ -61,6 +61,37 @@ def test_price_requires_offer_context() -> None:
     assert retrieve("price", [page]).answer == "$39"
 
 
+def test_prices_must_be_complete_unambiguous_spans() -> None:
+    for value in (
+        "1.199,95 EUR",
+        "£15–30",
+        "12 to 43 USD",
+        "$19.999",
+        "1 200 USD",
+        "$9k",
+    ):
+        page = parse_html(f"Price: {value}".encode(), "https://site.example/")
+        assert retrieve("price", [page]).answer is None, value
+    page = parse_html(b"Price: 1,200 USD", "https://site.example/")
+    assert retrieve("price", [page]).answer == "1,200 USD"
+    assert not verify(page, 0, "price", "200 USD")
+
+
+def test_commands_are_verified_in_full() -> None:
+    page = parse_html(b"$ pip install ocean==2.1.1", "https://site.example/")
+    assert retrieve("install", [page]).answer == "pip install ocean==2.1.1"
+    assert not verify(page, 0, "install", "pip install ocean")
+    for value in ("npm install one && run two", "pip install " + "x" * 410):
+        page = parse_html(value.encode(), "https://site.example/")
+        assert retrieve("install", [page]).answer is None
+
+
+def test_published_date_requires_direct_context() -> None:
+    for value in ("Unpublished 2025-01-01", "Event 2025-01-01 posted on 2024-01-01"):
+        page = parse_html(value.encode(), "https://site.example/")
+        assert retrieve("date", [page]).answer is None
+
+
 def test_production_plan_independent_of_reference_query() -> None:
     label, explicit, planned = _run(
         "<h1>API documentation</h1><p>Getting started with the API</p><p>$10</p>",

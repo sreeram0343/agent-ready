@@ -43,10 +43,11 @@ _QUERIES = {
     "industry": "industry sector",
     "heading": "title heading article",
 }
+_AMOUNT = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?"
 _PATTERNS = {
-    "price": r"(?:[$£€₹]\s?\d[\d,.]*\d|[$£€₹]\d|\d+(?:\.\d+)?\s?(?:USD|EUR|GBP|INR)\b)",
+    "price": rf"(?:[$£€₹]\s?{_AMOUNT}|{_AMOUNT}\s?(?:USD|EUR|GBP|INR)\b)",
     "availability": r"\b(?:in stock|out of stock|sold out|available now|backordered)\b",
-    "install": r"\b(?:pip3? install|npm (?:i|install)|yarn add|cargo add|brew install|go get) [\w@./+-]+",
+    "install": r"\b(?:pip3? install|npm (?:i|install)|yarn add|cargo add|brew install|go get) [\w@./+-]+(?:==[\w.+-]+)?",
     "date": r"\b\d{4}-\d\d-\d\d\b",
 }
 _LABELS = {
@@ -166,7 +167,7 @@ class Trial(BaseModel):
 
 def propose(task: str, text: str) -> str | None:
     """Extract a candidate span from one text node."""
-    if _UNSAFE.search(text):
+    if _UNSAFE.search(text) or text.endswith("…"):
         return None
     if task == "heading":
         return text
@@ -212,7 +213,12 @@ def verify(page: Page, index: int, task: str, answer: str) -> bool:
     if not 0 <= index < len(page.passages) or restricted(page):
         return False
     source = page.passages[index]
-    if not answer.strip() or answer not in source or _UNSAFE.search(source):
+    if (
+        not answer.strip()
+        or answer not in source
+        or _UNSAFE.search(source)
+        or source.endswith("…")
+    ):
         return False
     if task == "heading":
         return any(h.level == 1 and h.text == answer for h in page.headings)
@@ -222,12 +228,17 @@ def verify(page: Page, index: int, task: str, answer: str) -> bool:
         except ValueError:
             return False
         return bool(
-            re.search(r"published|posted", source, re.I) or answer in page.dates
+            re.search(
+                r"\b(?:published|posted)(?: on)?\s*:?\s*" + re.escape(answer) + r"\b",
+                source,
+                re.I,
+            )
+            or (source == answer and answer in page.dates)
         )
     if task == "install":
         return (
-            source.strip().removeprefix("$ ").startswith(answer)
-            and len(answer.split()) >= 3
+            source.strip().removeprefix("$ ") == answer
+            and re.fullmatch(_PATTERNS[task], answer, re.I) is not None
         )
     if task == "price":
         if re.search(
@@ -236,16 +247,18 @@ def verify(page: Page, index: int, task: str, answer: str) -> bool:
             re.I,
         ):
             return False
-        if not re.fullmatch(
-            r"[£€₹$]\s?\d+(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s?(?:USD|EUR|GBP|INR)",
-            answer,
-            re.I,
-        ):
+        if not re.fullmatch(_PATTERNS[task], answer, re.I):
             return False
         # Reject incidental amounts, ambiguous ranges and truncated numeric spans.
         if re.findall(_PATTERNS[task], source, re.I) != [answer]:
             return False
         before, _, after = source.partition(answer)
+        # A regex can match just the tail of a localized price or one endpoint
+        # of a range. Neither is a reliable single amount for comparison.
+        if re.search(r"(?:[\d.,+\-–—]|\bto)\s*$", before, re.I) or re.match(
+            r"(?:[\w]|[.,]\d|\s*(?:[\d+\-–—]|to\b))", after, re.I
+        ):
+            return False
         return bool(
             source.strip() == answer
             or re.search(

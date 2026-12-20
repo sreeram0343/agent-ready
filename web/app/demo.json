@@ -333,7 +333,7 @@
       "urls": [],
       "warnings": [],
       "evaluation": {
-        "version": "2.1",
+        "version": "2.1.1",
         "classification": "documentation",
         "purpose": "Learn to use a tool",
         "architecture": "static_html",
@@ -872,7 +872,7 @@
       "urls": [],
       "warnings": [],
       "evaluation": {
-        "version": "2.1",
+        "version": "2.1.1",
         "classification": "documentation",
         "purpose": "Learn to use a tool",
         "architecture": "static_html",

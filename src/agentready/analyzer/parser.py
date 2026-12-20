@@ -166,7 +166,10 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
             or node.find_parent(attrs={"aria-hidden": "true"})
         ):
             continue
-        value = " ".join(node.split())[:400]
+        value = " ".join(node.split())
+        # Preserve the size bound without passing clipped text off as a full answer.
+        if len(value) > 400:
+            value = value[:399] + "…"
         if value:
             passages.append(value)
     return Page(

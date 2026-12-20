@@ -33,7 +33,7 @@ class Measurement(BaseModel):
 
 
 class Evaluation(BaseModel):
-    version: str = "2.1"
+    version: str = "2.1.1"
     classification: str
     purpose: str
     architecture: str
