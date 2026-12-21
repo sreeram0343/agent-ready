@@ -76,3 +76,16 @@ the corresponding need appears.
 - [ ] Distinguish ancillary charges from product prices and measure on fresh unseen cases.
 - [ ] Test richer dynamic applications in isolated workers with network egress controls.
 - [ ] Evaluate durable job recovery before scaling operator workers.
+
+## 9. Gemini agentic reasoning
+
+- [x] Integrate the official `google-genai` SDK with server-side env config,
+      retries, timeouts, sliding-window rate limits, TTL/LRU caching, and token/cost tracking.
+- [x] Add read-only AgentReady tools, nonce-guarded prompt-injection defenses,
+      controlled multi-step tool loop, and independent grounding verification.
+- [x] Expose authenticated `/ai/status`, `/scans/{id}/analyze`, and
+      `/scans/{id}/assistant` endpoints plus CLI `--ai` and `--provider gemini`.
+- [x] Add operator dashboard AI Audit & Assistant UI while keeping the public
+      static viewer isolated from credentials and LLM routes.
+- [x] Cover accuracy, groundedness, tool allowlist, prompt-injection defense,
+      failure modes, and graceful deterministic fallback with automated tests.
