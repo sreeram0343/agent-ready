@@ -48,6 +48,30 @@ class Settings(BaseSettings):
     sample_pages: int = Field(default=12, ge=1, le=50)
     check_llms: bool = False
 
+    # Google Gemini API settings (server-side only; never exposed to clients)
+    gemini_enabled: bool = True
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = Field(default="gemini-2.5-flash", min_length=1, max_length=128)
+    gemini_timeout_seconds: float = Field(default=30.0, gt=0, le=180)
+    gemini_max_retries: int = Field(default=2, ge=0, le=5)
+    gemini_requests_per_minute: int = Field(default=30, ge=1, le=600)
+    gemini_max_tool_steps: int = Field(default=6, ge=1, le=15)
+    gemini_max_output_tokens: int = Field(default=2048, ge=128, le=8192)
+    gemini_max_run_tokens: int = Field(default=32000, ge=1000, le=200000)
+    gemini_temperature: float = Field(default=0.1, ge=0.0, le=1.0)
+    gemini_cache_ttl_seconds: int = Field(default=300, ge=0, le=86400)
+    gemini_cache_max_entries: int = Field(default=256, ge=0, le=4096)
+
+    @property
+    def gemini_configured(self) -> bool:
+        """Return True when Gemini is enabled and a non-blank API key is set."""
+        key = (
+            self.gemini_api_key.get_secret_value().strip()
+            if self.gemini_api_key
+            else ""
+        )
+        return self.gemini_enabled and bool(key)
+
     # Load configuration from the .env file
     model_config = SettingsConfigDict(
         env_file=".env",
