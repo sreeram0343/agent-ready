@@ -17,6 +17,10 @@ Do not include secrets in paths. Hosting providers may retain request metadata.
    Python 3.13.11, `ENVIRONMENT=production` and
    `PUBLIC_ORIGINS=https://agentready-sreeram.vercel.app,https://sreeram0343.github.io`.
    Set `MAX_PAGES=unlimited`, `CHECK_LLMS=true` and `RENDER_PAGES=0`.
+   For server-side Gemini reasoning on `/v1/ai/analyze` and `/v1/ai/assistant`,
+   also set `GEMINI_ENABLED=true`, `GEMINI_MODEL=gemini-2.5-flash`, and
+   `GEMINI_API_KEY` as a Render secret environment variable (never expose it to
+   Vercel or browser code).
    Keep auto-deploy disabled. Start one worker with this command.
 
    ```sh
