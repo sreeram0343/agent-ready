@@ -64,6 +64,22 @@ async def test_live_events(client: httpx.AsyncClient, site: "Site") -> None:
     assert site.calls == ["/robots.txt", "/", "/sitemap.xml", "/go", "/next"]
 
 
+async def test_immediate_worker_preserves_progress(client, site, monkeypatch) -> None:
+    """Reproduce a worker that finishes before the loop processes its callbacks."""
+    original = asyncio.to_thread
+
+    async def immediate(function, *args, **kwargs):
+        if function.__name__ == "summarize":
+            return function(*args, **kwargs)
+        return await original(function, *args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "to_thread", immediate)
+    site.routes["/"] = "<h1>Library</h1>"
+    response = await client.post("/v1/analyze", json=TARGET)
+    stages = [json.loads(line)["stage"] for line in response.text.splitlines()]
+    assert stages[-2:] == ["verified", "complete"]
+
+
 @pytest.mark.parametrize(
     "url",
     [

@@ -219,6 +219,9 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
                         loop = asyncio.get_running_loop()
                         emit("scoring")
                         report = await asyncio.to_thread(summarize, result, progress)
+                        # A fast worker may finish before its future is awaited.
+                        # Drain queued progress callbacks before the terminal event.
+                        await asyncio.sleep(0)
                         details = {}
                         if not result.pages:
                             details["message"] = (
