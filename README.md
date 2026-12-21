@@ -20,7 +20,10 @@ The free scanner checks robots.txt and reads static HTML on same-origin pages.
 Set `MAX_PAGES=unlimited` (default) or a budget from 1 to 100. The public
 scan deadline and transfer safeguards still apply. The first request after inactivity may take a minute.
 Select a score bar for context, expand a fix for affected paths, or select
-a page to review its evidence.
+a page to review its evidence. Inspect **Agent trace** for the paths read
+and evidence accepted. Compare up to ten recent scans in the current tab.
+Reloading clears public history. Export a report as JSON, CSV or Print / PDF.
+The JSON export is a dashboard snapshot. Local import uses CLI JSON.
 
 Choose **View demo report** to explore both synthetic Atlas snapshots or choose **Open report** to inspect an
 AgentReady CLI report in your browser. To generate a report after Python
@@ -48,7 +51,7 @@ npm.cmd --prefix web run dev -- --hostname 127.0.0.1
 ```
 
 Open http://127.0.0.1:3000. Under **Scan history**, compare the two synthetic
-Atlas reports. The score climbs from 56.00 to 80.34 across the same five
+Atlas reports. The score climbs from 71.11 to 80.00 across the same five
 pages. Open the first fix to see the three pages still missing a language
 declaration. Select `/support` in **Page evidence** to inspect its other issues.
 The demo uses no credentials, database or external website requests.
@@ -81,7 +84,9 @@ $url = Read-Host "Approved public website URL"
 
 The crawler reads robots.txt before requesting static HTML. Only 404 or 410
 means no policy. Other errors stop the scan. It follows links breadth-first
-without submitting forms or running JavaScript. The page limit counts attempts,
+through internal links and sitemap indexes. Optional isolated CLI replay
+uses `RENDER_PAGES` with Chromium. The public service always disables replay.
+The page limit counts attempts,
 including failed pages. Robots and redirect requests have separate limits.
 See `.env.example` for timeouts, response sizes and defaults.
 
@@ -101,9 +106,10 @@ Both scan formats include version 1.0 page scores. Discoverability checks title,
 description, canonical URL and at least one text link. Semantics checks language,
 a single main landmark and one nonempty H1. It also checks heading jumps and
 missing alt attributes when those checks apply. Each category is the percentage
-of applicable checks passed. The two categories contribute equally. The site
-score averages successfully parsed pages and is null for an empty scan.
-These heuristics measure static signals. Measure task completion separately.
+of applicable checks passed. The two categories contribute equally to page diagnostics.
+The [2.2 site rubric](docs/SCORING.md) measures sampled evidence and task
+completion separately from coverage. A dash means insufficient evidence.
+Run `python -m agentready.evaluation.accuracy` to reproduce the 104 synthetic cases.
 
 ## Browser tasks
 

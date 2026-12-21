@@ -7,9 +7,18 @@ flowchart LR
     Web[Next.js dashboard] -->|Bearer header| API[FastAPI]
     API -->|Approved origin| Crawl[Bounded BFS crawler]
     CLI[Python CLI] --> Crawl
+    Viewer[Static dashboard] -->|POST| Public[Public scan stream]
+    Public --> Crawl
+    API --> Jobs[Cancellable process-local jobs] --> Crawl
     Crawl --> Fetch[HTTPX transport]
     Fetch --> Parse[BeautifulSoup and lxml]
-    Parse --> Score[Versioned rubric]
+    Parse --> Sample[Round-robin path sampling]
+    Fetch --> Replay[Optional offline Chromium replay] --> Parse
+    Sample --> Classify[TF-IDF purpose classifier]
+    Classify --> Retrieve[Purpose-specific snapshot retrieval]
+    Retrieve --> Verify[Check source passage and context]
+    Verify --> Score[Versioned rubric]
+    Score -->|NDJSON| Viewer
     Score --> API
     Score --> CLI
     API -->|SQLAlchemy| DB[(PostgreSQL)]
@@ -23,26 +32,31 @@ The CLI can run without storage. The server requires an operator token and
 a migrated database. A server scan must start at an explicitly approved
 origin. The crawler also enforces robots rules, same-origin navigation,
 DNS checks at connection time and limits on transfers and redirects.
-A failed page consumes the attempt budget. Only parsed pages enter the score,
-so compare failure counts and coverage alongside score changes.
+A failed page consumes the attempt budget and affects crawl access.
+Compare failure counts and [coverage](SCORING.md) alongside score changes.
 
-The API holds a process-local lock for one request and rejects concurrent
+The operator API holds a process-local lock for one crawl and rejects concurrent
 scans. It opens a short database transaction after crawling. A worker queue
 and Redis become useful if scans must outlive requests or span processes.
 There is no asynchronous job retry or multi-tenant isolation.
 
 | Interface | Purpose |
 | --- | --- |
+| `POST /jobs` | Same approved origin and optional 1–100 page budget as scans. Returns 202 with id, state, scan_id and error. |
+| `GET /jobs/{id}` | Poll running, saving, completed, cancelled or failed. Read the completed scan by scan_id. |
+| `DELETE /jobs/{id}` | Cancel a running job. Returns 409 once saving starts or the job ends. |
 | `POST /scans` | Send `{"url":"https://example.org","max_pages":3}` for an approved origin. A 201 response contains the saved snapshot. |
 | `GET /scans?limit=20&offset=0` | Retrieve newest summaries first, up to 100 per request. |
 | `GET /scans/{id}` | Read page paths, counts, scores and evidence by UUID. |
 | `GET /health/live`, `GET /health/ready` | Probe process and database readiness without credentials. |
 | `GET /docs` | Inspect FastAPI's generated schema outside production. |
 
-Use an Authorization bearer header on all scan endpoints. The Next.js proxy
+The last 100 job statuses are process-local. Only saved results survive restart.
+Use an Authorization bearer header on all operator scan and job endpoints. The Next.js proxy
 forwards the operator's token to the configured API. The browser retains it
 only while connected. Report storage excludes HTML, query strings, extracted
-free text and form values. Paths may still identify resources. Restrict the
+passages and form values. Short validated amounts, dates and availability
+values may appear. Paths may still identify resources. Restrict the
 allowlist to public sites and use the [operations guide](OPERATIONS.md).
 
 ## Reproduce the dashboard
@@ -61,7 +75,7 @@ The generator scores two revisions of five synthetic pages. The second adds
 descriptions, main landmarks and language declarations and removes some
 unlabeled images. The dashboard groups failures by rule and orders them by
 page count. The first prior scored report with the same origin supplies the
-delta. The site score uses all pages that succeeded in each run, so changing
+delta. Site scoring samples successful pages and measures crawl access, so changing
 the page set can change the delta independently of an HTML improvement.
 
 With the local web server running, run `python scripts/check_web.py` to test
@@ -109,8 +123,12 @@ The browser posts an approved URL directly to the Render FastAPI factory
 in `agentready.public`. Its only other route is a liveness check. The
 operator stack, bearer tokens, storage, browser automation and model providers
 stay outside this request path. The shared crawler emits policy, download and
-parse events into a per-request async queue. StreamingResponse sends newline-
-delimited JSON, ending in a score from the shared summarizer or a safe error.
+parse events into a per-request async queue. Send JSON with a single `url`
+field to `POST /v1/analyze` from an allowed origin. The response carries
+`X-Request-ID` and newline-delimited JSON. Read each `stage` through scoring,
+classification, task checks and verification. Terminal `complete` includes a
+scan with nullable score. Terminal `error` can include a partial scan and
+message even on HTTP 200. Respect HTTP 429 and Retry-After.
 Closing the stream cancels the crawl. The client decodes UTF-8 across chunks,
 buffers incomplete lines and never substitutes a sample for a failed scan.
 

@@ -65,7 +65,14 @@ the corresponding need appears.
 - [x] Report adaptive scores, limitations, coverage and recommendations.
 - [x] Compare session reports, track changes and export JSON, CSV or printable PDF.
 - [x] Require purpose and task evidence for scores and compare retrieval to sample order.
-- [ ] Evaluate labeled development and held-out cases and check the complete flow.
+- [x] Evaluate labeled development and held-out cases and check the complete flow.
 - [x] Freeze 40 development and 20 held-out synthetic HTML cases with explicit labels.
 - [x] Measure the frozen evaluator against a separate 20-page challenge before error analysis.
 - [x] Improve evidence retrieval from realistic HTML and repeat validation on 24 unseen cases.
+
+## 8. Independent validation
+
+- [ ] Obtain human-reviewed multilingual captures and measure score calibration.
+- [ ] Distinguish ancillary charges from product prices and measure on fresh unseen cases.
+- [ ] Test richer dynamic applications in isolated workers with network egress controls.
+- [ ] Evaluate durable job recovery before scaling operator workers.
