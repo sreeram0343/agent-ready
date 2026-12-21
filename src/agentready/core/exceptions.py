@@ -42,3 +42,19 @@ class AnalysisError(AgentReadyError):
 
 class ScoringError(AgentReadyError):
     """Raised when readiness score calculation fails."""
+
+
+class LLMError(AgentReadyError):
+    """Raised when an LLM reasoning request fails safely."""
+
+
+class LLMRateLimitError(LLMError):
+    """Raised when the LLM rate limit or token budget is exceeded."""
+
+
+class LLMTimeoutError(LLMError):
+    """Raised when an LLM request exceeds its configured timeout."""
+
+
+class LLMValidationError(LLMError):
+    """Raised when LLM output fails schema or grounding validation."""
