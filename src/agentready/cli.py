@@ -17,6 +17,7 @@ from agentready.core.config import Settings, get_settings
 from agentready.core.exceptions import AgentReadyError
 from agentready.core.logger import configure_logging
 from agentready.evaluation.readiness import evaluate
+from agentready.llm import GeminiClient, run_agentic_audit
 
 
 async def _scan(url: str, settings: Settings) -> CrawlReport:
@@ -100,6 +101,16 @@ def _display(data: dict[str, Any]) -> None:
         for trial in evaluation["trials"]:
             print("Task", trial["task"], trial["status"], trial["path"] or "")
         print("Limitations", ", ".join(evaluation["limitations"]) or "none observed")
+    if "ai_analysis" in data:
+        ai = data["ai_analysis"]
+        print(
+            f"AI analysis ({ai['provider']} · {ai['model']}) verdict={ai['readiness_verdict']}"
+        )
+        print(" ", ai["summary"])
+        if ai.get("fallback_reason"):
+            print("  Fallback reason:", ai["fallback_reason"])
+        for rec in ai.get("recommendations", [])[:5]:
+            print(f"  [{rec['priority']}] {rec['title']}: {rec['action']}")
     print("Crawl stopped:", data["stop_reason"])
     for warning in data["warnings"]:
         print("Warning:", warning)
@@ -120,6 +131,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-pages", help="Attempt budget (1-100 or unlimited)")
     parser.add_argument("--concurrency", type=int, help="Parallel requests (1-20)")
     parser.add_argument("--json", action="store_true", help="Emit a JSON report")
+    parser.add_argument(
+        "--ai",
+        action="store_true",
+        help="Run Gemini agentic reasoning over crawled evidence (falls back safely if unconfigured)",
+    )
     args = parser.parse_args(argv)
     try:
         configure_logging(stream=sys.stderr)
@@ -128,7 +144,8 @@ def main(argv: list[str] | None = None) -> int:
             options["max_pages"] = args.max_pages
         if args.concurrency is not None:
             options["max_concurrency"] = args.concurrency
-        result = asyncio.run(_scan(args.url, Settings.model_validate(options)))
+        config = Settings.model_validate(options)
+        result = asyncio.run(_scan(args.url, config))
     except (AgentReadyError, httpx.InvalidURL, ValidationError, ValueError) as exc:
         # Avoid printing parser diagnostics that might contain the raw input.
         message = (
@@ -144,6 +161,41 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     data = _report(result)
+    if args.ai:
+        from agentready.api import Report
+
+        report_obj = Report.model_validate(
+            {
+                key: data[key]
+                for key in (
+                    "site_score",
+                    "pages",
+                    "attempted",
+                    "failed",
+                    "blocked",
+                    "duplicates",
+                    "discovered",
+                    "succeeded",
+                    "skipped",
+                    "stop_reason",
+                    "urls",
+                    "warnings",
+                    "evaluation",
+                    "retries",
+                )
+                if key in data
+            }
+            | {"crawl_ms": data.get("elapsed_ms", 0)}
+        )
+        ai_result = asyncio.run(
+            run_agentic_audit(
+                report_obj,
+                GeminiClient(config),
+                target=args.url.partition("?")[0],
+                crawl_report=result,
+            )
+        )
+        data["ai_analysis"] = _safe(ai_result.model_dump(mode="json"))
     if args.json:
         print(json.dumps(data, indent=2))
     else:
