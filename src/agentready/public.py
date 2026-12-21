@@ -2,9 +2,11 @@
 
 import asyncio
 import json
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from ipaddress import ip_address
+from time import monotonic
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -17,17 +19,60 @@ from starlette.types import Receive, Scope, Send
 from agentready.analyzer.crawler import CrawlReport, Outcome, crawl
 from agentready.analyzer.fetcher import Fetcher
 from agentready.analyzer.validator import validate_url
-from agentready.api import summarize
+from agentready.api import Report, summarize
 from agentready.core.config import Settings, get_settings
 from agentready.core.exceptions import AgentReadyError
 from agentready.core.limits import MAX_BODY, Budget
 from agentready.core.logger import get_logger
+from agentready.llm import (
+    AgenticAuditResult,
+    AssistantMessage,
+    AssistantRequest,
+    AssistantResponse,
+    GeminiClient,
+    answer_dashboard_question,
+    run_agentic_audit,
+)
 
 logger = get_logger(__name__)
+MAX_AI_BODY = 262_144
+_CACHE_TTL_SECONDS = 900
+_CACHE_MAX_SCANS = 32
 
 
 class Target(BaseModel, extra="forbid"):
     url: str = Field(min_length=1, max_length=2048)
+
+
+class PublicAIAnalyzeRequest(BaseModel, extra="forbid"):
+    scan_id: str | None = Field(default=None, max_length=64)
+    target: str | None = Field(default=None, max_length=2048)
+    report: Report | None = None
+
+
+class PublicAIAssistantRequest(BaseModel, extra="forbid"):
+    scan_id: str | None = Field(default=None, max_length=64)
+    target: str | None = Field(default=None, max_length=2048)
+    report: Report | None = None
+    question: str = Field(min_length=2, max_length=1200)
+    history: list[AssistantMessage] = Field(default_factory=list, max_length=10)
+
+
+class _ScanCacheEntry:
+    __slots__ = ("expires_at", "target", "report", "crawl_report")
+
+    def __init__(
+        self,
+        *,
+        target: str,
+        report: Report,
+        crawl_report: CrawlReport,
+        ttl_seconds: int = _CACHE_TTL_SECONDS,
+    ) -> None:
+        self.expires_at = monotonic() + ttl_seconds
+        self.target = target
+        self.report = report
+        self.crawl_report = crawl_report
 
 
 def destination(raw: str) -> str:
@@ -59,8 +104,8 @@ def destination(raw: str) -> str:
     raise ValueError("IP literals are unsupported.")
 
 
-async def read_target(request: Request) -> str:
-    """Bound streamed input before asking the JSON decoder to parse it."""
+async def read_json_body(request: Request, *, max_bytes: int = MAX_BODY) -> bytes:
+    """Bound streamed JSON input before decoding it."""
     if (
         request.headers.get("content-type", "").split(";")[0].strip().lower()
         != "application/json"
@@ -71,12 +116,19 @@ async def read_target(request: Request) -> str:
     try:
         async with asyncio.timeout(5):
             async for chunk in request.stream():
-                if len(data) + len(chunk) > MAX_BODY:
+                if len(data) + len(chunk) > max_bytes:
                     raise HTTPException(413, "Request too large.")
                 data.extend(chunk)
-        return destination(Target.model_validate_json(data).url)
+        return bytes(data)
     except TimeoutError:
         raise HTTPException(408, "Request timed out.") from None
+
+
+async def read_target(request: Request) -> str:
+    """Bound streamed input before asking the JSON decoder to parse it."""
+    data = await read_json_body(request, max_bytes=MAX_BODY)
+    try:
+        return destination(Target.model_validate_json(data).url)
     except (AgentReadyError, ValueError, ValidationError):
         raise HTTPException(
             422,
@@ -105,7 +157,11 @@ def _empty_message(result: CrawlReport) -> str:
     )
 
 
-def create_public_app(settings: Settings | None = None) -> FastAPI:
+def create_public_app(
+    settings: Settings | None = None,
+    *,
+    gemini_client: GeminiClient | None = None,
+) -> FastAPI:
     """Use a single worker with fixed ceilings even if operator settings are larger."""
     config = settings or get_settings()
     origins = [
@@ -140,17 +196,66 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_methods=["POST"],
+        allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
     requests = Budget(60)
     scans = Budget(min(config.scans_per_minute, 12))
+    # Cap user-facing AI invocations separately from per-turn Gemini SDK calls.
+    ai_budget = Budget(min(config.scans_per_minute, 6))
+    llm = gemini_client or GeminiClient(config)
     targets: dict[str, Budget] = {}
     active: set[str] = set()
+    active_ai = 0
+    scan_cache: OrderedDict[str, _ScanCacheEntry] = OrderedDict()
+
+    def cache_scan(
+        scan_id: str, target: str, report: Report, crawl_report: CrawlReport
+    ) -> None:
+        now = monotonic()
+        expired = [k for k, v in scan_cache.items() if v.expires_at <= now]
+        for k in expired:
+            del scan_cache[k]
+        scan_cache[scan_id] = _ScanCacheEntry(
+            target=target, report=report, crawl_report=crawl_report
+        )
+        scan_cache.move_to_end(scan_id)
+        while len(scan_cache) > _CACHE_MAX_SCANS:
+            scan_cache.popitem(last=False)
+
+    def resolve_scan_context(
+        scan_id: str | None,
+        target: str | None,
+        report: Report | None,
+    ) -> tuple[str, Report, CrawlReport | None]:
+        """Prefer server-side cached crawl snapshots; fall back to validated report JSON."""
+        if scan_id and scan_id in scan_cache:
+            entry = scan_cache[scan_id]
+            if entry.expires_at > monotonic():
+                scan_cache.move_to_end(scan_id)
+                return entry.target, entry.report, entry.crawl_report
+            del scan_cache[scan_id]
+        if report is None:
+            raise HTTPException(
+                404,
+                "Scan snapshot expired or unavailable. Provide the report data to analyze.",
+            )
+        if len(report.pages) > 100:
+            raise HTTPException(422, "Too many pages for public AI analysis.")
+        safe_target = (target or "").partition("?")[0].strip()[:2048]
+        return safe_target, report, None
 
     @app.get("/health/live")
     async def live() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/v1/ai/status")
+    async def ai_status(request: Request) -> dict[str, object]:
+        origin_header = request.headers.get("origin")
+        if origin_header is not None and origin_header not in origins:
+            raise HTTPException(403, "Origin not allowed.")
+        reserve(requests)
+        return llm.status()
 
     def reserve(budget: Budget) -> None:
         retry = budget.retry_after()
@@ -219,6 +324,8 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
                         loop = asyncio.get_running_loop()
                         emit("scoring")
                         report = await asyncio.to_thread(summarize, result, progress)
+                        if result.pages:
+                            cache_scan(scan_id, url, report, result)
                         # A fast worker may finish before its future is awaited.
                         # Drain queued progress callbacks before the terminal event.
                         await asyncio.sleep(0)
@@ -277,5 +384,61 @@ def create_public_app(settings: Settings | None = None) -> FastAPI:
                 "X-Request-ID": scan_id,
             },
         )
+
+    @app.post("/v1/ai/analyze")
+    async def ai_analyze(request: Request) -> AgenticAuditResult:
+        nonlocal active_ai
+        if request.headers.get("origin") not in origins:
+            raise HTTPException(403, "Origin not allowed.")
+        reserve(requests)
+        raw = await read_json_body(request, max_bytes=MAX_AI_BODY)
+        try:
+            payload = PublicAIAnalyzeRequest.model_validate_json(raw)
+        except ValidationError:
+            raise HTTPException(422, "Invalid AI analysis request.") from None
+        target, report, crawl_report = resolve_scan_context(
+            payload.scan_id, payload.target, payload.report
+        )
+        if active_ai >= 2:
+            raise HTTPException(429, "AI analyzer busy.", headers={"Retry-After": "10"})
+        reserve(ai_budget)
+        active_ai += 1
+        try:
+            return await run_agentic_audit(
+                report, llm, target=target, crawl_report=crawl_report
+            )
+        finally:
+            active_ai -= 1
+
+    @app.post("/v1/ai/assistant")
+    async def ai_assistant(request: Request) -> AssistantResponse:
+        nonlocal active_ai
+        if request.headers.get("origin") not in origins:
+            raise HTTPException(403, "Origin not allowed.")
+        reserve(requests)
+        raw = await read_json_body(request, max_bytes=MAX_AI_BODY)
+        try:
+            payload = PublicAIAssistantRequest.model_validate_json(raw)
+        except ValidationError:
+            raise HTTPException(422, "Invalid assistant request.") from None
+        target, report, crawl_report = resolve_scan_context(
+            payload.scan_id, payload.target, payload.report
+        )
+        if active_ai >= 2:
+            raise HTTPException(
+                429, "AI assistant busy.", headers={"Retry-After": "10"}
+            )
+        reserve(ai_budget)
+        active_ai += 1
+        try:
+            return await answer_dashboard_question(
+                report,
+                AssistantRequest(question=payload.question, history=payload.history),
+                llm,
+                target=target,
+                crawl_report=crawl_report,
+            )
+        finally:
+            active_ai -= 1
 
     return app
