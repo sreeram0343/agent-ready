@@ -149,18 +149,33 @@ async function callPublicAI<T>(
       });
 
   // If the stateless Render instance restarted or expired its cache, retry with compact JSON.
+  // Do NOT retry on a route-level 404 ("Not Found") when the endpoint itself is not deployed.
   if (isLive && response.status === 404) {
-    response = await send({
-      target: scan.target,
-      report: compactReport(scan),
-      ...extra,
-    });
+    const firstErr = await response
+      .clone()
+      .json()
+      .catch(() => ({}));
+    const expired =
+      typeof firstErr.detail === "string" &&
+      /expired|unavailable/i.test(firstErr.detail);
+    if (expired) {
+      response = await send({
+        target: scan.target,
+        report: compactReport(scan),
+        ...extra,
+      });
+    }
   }
   if (response.status === 429) {
     throw new Error("AI request limit reached. Please wait a minute and retry.");
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 404 && data.detail === "Not Found") {
+      throw new Error(
+        "AI reasoning endpoint is not deployed on the scanner backend yet. Deploy the latest backend commit to enable Gemini analysis.",
+      );
+    }
     throw new Error(
       typeof data.detail === "string"
         ? data.detail
@@ -232,6 +247,9 @@ export default function PublicAssistant({
         { role: "assistant", content: reply.answer, meta: reply },
       ]);
     } catch (err) {
+      // Remove the unanswered user turn and restore the input so retry is one click.
+      setMessages((prev) => prev.slice(0, -1));
+      setQuestion(trimmed);
       setError(
         err instanceof Error ? err.message : "Unable to reach AI assistant.",
       );
@@ -326,6 +344,11 @@ export default function PublicAssistant({
                   Security: detected {audit.injection_signals.length} suspected
                   prompt-injection marker(s) in site content; treated as
                   untrusted data.
+                </p>
+              )}
+              {audit.provider === "fallback" && audit.fallback_reason && (
+                <p className="text-xs">
+                  Fallback reason: {audit.fallback_reason}
                 </p>
               )}
               {audit.warnings.length > 0 && (
