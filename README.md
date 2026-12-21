@@ -100,6 +100,30 @@ Run the offline suite and code checks with
 `.\.venv\Scripts\python.exe -m pytest -q`, `.\.venv\Scripts\ruff.exe check .`
 and `.\.venv\Scripts\ruff.exe format --check .`.
 
+## Gemini agentic reasoning
+
+AgentReady integrates the official Google Gemini API (`google-genai`) as a
+server-side reasoning engine while keeping all deterministic scores read-only.
+Set `GEMINI_API_KEY` in the server environment (never in browser code or
+commits) and adjust optional limits in `.env.example` (`GEMINI_MODEL`,
+`GEMINI_TIMEOUT_SECONDS`, `GEMINI_MAX_RETRIES`, `GEMINI_REQUESTS_PER_MINUTE`,
+`GEMINI_MAX_TOOL_STEPS`, `GEMINI_MAX_RUN_TOKENS`, `GEMINI_CACHE_TTL_SECONDS`).
+
+- **CLI agentic audit:** `python -m agentready https://example.org --ai --json`
+  runs Gemini's controlled read-only tool loop over live crawled evidence and
+  verifies every cited path, rule, and task against deterministic outputs.
+- **Suggestion benchmark:** `python -m agentready.evaluation --suggestions --provider gemini`
+  evaluates Gemini against the offline rubric baseline.
+- **Operator API & dashboard:** `GET /ai/status`, `POST /scans/{id}/analyze`,
+  and `POST /scans/{id}/assistant` power the contextual AI Audit & Assistant
+  panel in the authenticated operator dashboard. The public static viewer stays
+  isolated from credentials and LLM routes.
+- **Graceful fallback & security:** Website text is wrapped in nonce-guarded
+  `<untrusted_website_data>` delimiters, screened for prompt-injection markers,
+  and scrubbed of secrets. When `GEMINI_API_KEY` is absent or the API fails,
+  AgentReady returns an honest deterministic fallback report without altering
+  scores.
+
 ## Interpreting scores
 
 Both scan formats include version 1.0 page scores. Discoverability checks title,
