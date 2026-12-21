@@ -28,6 +28,14 @@ from agentready.core.exceptions import AgentReadyError
 from agentready.core.limits import MAX_BODY, BodyLimit, Budget
 from agentready.core.logger import configure_logging, get_logger
 from agentready.evaluation.readiness import Evaluation, evaluate
+from agentready.llm import (
+    AgenticAuditResult,
+    AssistantRequest,
+    AssistantResponse,
+    GeminiClient,
+    answer_dashboard_question,
+    run_agentic_audit,
+)
 
 logger = get_logger(__name__)
 
@@ -116,7 +124,11 @@ def origin(value: str) -> str:
     return url
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    gemini_client: GeminiClient | None = None,
+) -> FastAPI:
     """Create one connection pool per application process."""
     config = settings or get_settings()
     production = config.environment == "production"
@@ -131,6 +143,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if item.strip()
     }
     engine = storage.database(config)
+    llm = gemini_client or GeminiClient(config)
     busy = asyncio.Lock()
     jobs: dict[UUID, Job] = {}
     workers: dict[UUID, asyncio.Task[None]] = {}
@@ -155,6 +168,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(BodyLimit)
     scans = Budget(config.scans_per_minute)
     reads = Budget(config.reads_per_minute)
+    ai_calls = Budget(config.gemini_requests_per_minute)
     denials = Budget(30)
 
     def screen(request: Request) -> Response | None:
@@ -174,7 +188,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             credentials[0].encode(), f"Bearer {token}".encode()
         )
         write = request.method == "POST"
-        budget = (scans if write else reads) if valid else denials
+        ai_route = (
+            write
+            and path.startswith("/scans/")
+            and (path.endswith("/analyze") or path.endswith("/assistant"))
+        )
+        budget = (
+            (ai_calls if ai_route else scans if write else reads) if valid else denials
+        )
         wait = budget.retry_after()
         if wait:
             return JSONResponse(
@@ -262,6 +283,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not row:
             raise HTTPException(404, "Scan not found.")
         return Snapshot.model_validate(row)
+
+    @app.get("/ai/status")
+    def ai_status() -> dict[str, object]:
+        return llm.status()
+
+    @app.post("/scans/{key}/analyze")
+    async def analyze_scan(key: UUID) -> AgenticAuditResult:
+        """Run Gemini reasoning over an immutable stored scan snapshot."""
+        snapshot = await asyncio.to_thread(detail, key)
+        return await run_agentic_audit(
+            snapshot.report,
+            llm,
+            target=snapshot.target,
+        )
+
+    @app.post("/scans/{key}/assistant")
+    async def assist_scan(key: UUID, payload: AssistantRequest) -> AssistantResponse:
+        """Answer a contextual operator question grounded in one stored scan."""
+        snapshot = await asyncio.to_thread(detail, key)
+        return await answer_dashboard_question(
+            snapshot.report,
+            payload,
+            llm,
+            target=snapshot.target,
+        )
 
     def validated(payload: ScanRequest) -> tuple[str, int | None]:
         try:
