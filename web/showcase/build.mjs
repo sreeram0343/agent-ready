@@ -40,6 +40,7 @@ if (
         "showcase/import.ts",
         "showcase/scan.ts",
         "showcase/orbit.tsx",
+        "showcase/public_ai.tsx",
         "app/report.ts",
         "app/brand.tsx",
         "app/dashboard.tsx",
