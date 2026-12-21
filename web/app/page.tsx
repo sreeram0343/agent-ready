@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Brand, ThemeButton } from "./brand";
+import AssistantPanel from "./assistant";
 import demo from "./demo.json";
 import Dashboard from "./dashboard";
 import type { Scan, Summary } from "./report";
@@ -123,17 +124,24 @@ export default function Home() {
           </p>
         )}
         {current ? (
-          <Dashboard
-            key={current.id}
-            current={current}
-            history={history}
-            busy={busy}
-            select={(id) =>
-              token
-                ? void load(token, id)
-                : setCurrent(demo.find((item) => item.id === id)!)
-            }
-          />
+          <>
+            <Dashboard
+              key={current.id}
+              current={current}
+              history={history}
+              busy={busy}
+              select={(id) =>
+                token
+                  ? void load(token, id)
+                  : setCurrent(demo.find((item) => item.id === id)!)
+              }
+            />
+            <AssistantPanel
+              key={`ai-${current.id}`}
+              scanId={current.id}
+              token={token}
+            />
+          </>
         ) : (
           <p>No scans yet. Enter an approved origin to start.</p>
         )}
