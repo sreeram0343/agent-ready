@@ -49,6 +49,9 @@ There is no asynchronous job retry or multi-tenant isolation.
 | `GET /scans?limit=20&offset=0` | Retrieve newest summaries first, up to 100 per request. |
 | `GET /scans/{id}` | Read page paths, counts, scores and evidence by UUID. |
 | `GET /health/live`, `GET /health/ready` | Probe process and database readiness without credentials. |
+| `GET /ai/status` | Report non-secret Gemini configuration, model, cache size and usage counters. |
+| `POST /scans/{id}/analyze` | Run Gemini's multi-step tool loop and grounding verifier on a stored scan without modifying its score. |
+| `POST /scans/{id}/assistant` | Answer a contextual operator question grounded in one stored scan, with graceful deterministic fallback. |
 | `GET /docs` | Inspect FastAPI's generated schema outside production. |
 
 The last 100 job statuses are process-local. Only saved results survive restart.
