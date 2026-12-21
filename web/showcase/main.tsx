@@ -8,6 +8,7 @@ import { importReport } from "./import";
 
 import { motion, MotionConfig } from "framer-motion";
 import { Orbit } from "./orbit";
+import PublicAssistant from "./public_ai";
 import { readScan, ScanError } from "./scan";
 
 declare const __SCAN_ORIGIN__: string;
@@ -180,6 +181,12 @@ function Showcase() {
               select={(id) =>
                 show((sample ? demo : history).find((s) => s.id === id)!)
               }
+            />
+            <PublicAssistant
+              key={`ai-${current.id}`}
+              scan={current}
+              origin={__SCAN_ORIGIN__}
+              isLive={!sample && !local}
             />
             <p className="muted py-6">
               Site scores average measured categories. Page diagnostics use
