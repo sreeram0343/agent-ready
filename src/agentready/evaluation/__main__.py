@@ -5,9 +5,11 @@ import asyncio
 import sys
 from pathlib import Path
 
+from agentready.core.config import get_settings
 from agentready.core.exceptions import AnalysisError
 from agentready.evaluation.benchmark import DEFAULT_SUITE, Suite, evaluate
 from agentready.evaluation.suggestions import OfflineFake, evaluate_suggestions
+from agentready.llm import GeminiClient, GeminiSuggestionProvider
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -18,13 +20,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--suggestions",
         action="store_true",
-        help="Compare offline fix selection instead of running navigation",
+        help="Compare fix selection instead of running navigation",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=("fake", "gemini"),
+        default="fake",
+        help="Suggestion provider for --suggestions (default: offline fake)",
     )
     args = parser.parse_args(argv)
     try:
         suite = Suite.model_validate_json(args.suite.read_bytes())
         if args.suggestions:
-            comparison = asyncio.run(evaluate_suggestions(suite.pages, OfflineFake()))
+            if args.provider == "gemini":
+                client = GeminiClient(get_settings())
+                if not client.configured:
+                    print(
+                        "GEMINI_API_KEY is not configured; falling back to offline fake.",
+                        file=sys.stderr,
+                    )
+                    provider = OfflineFake()
+                else:
+                    provider = GeminiSuggestionProvider(client)
+            else:
+                provider = OfflineFake()
+            comparison = asyncio.run(evaluate_suggestions(suite.pages, provider))
             if args.json:
                 print(comparison.model_dump_json(indent=2))
             else:
