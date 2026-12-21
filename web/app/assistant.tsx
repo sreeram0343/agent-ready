@@ -187,6 +187,8 @@ export default function AssistantPanel({
         { role: "assistant", content: reply.answer, meta: reply },
       ]);
     } catch (err) {
+      setMessages((prev) => prev.slice(0, -1));
+      setQuestion(trimmed);
       setError(
         err instanceof Error ? err.message : "Unable to reach assistant.",
       );
@@ -356,6 +358,11 @@ export default function AssistantPanel({
               </div>
               <p className="text-sm">{audit.summary}</p>
               <p className="muted text-sm">{audit.readiness_rationale}</p>
+              {audit.provider === "fallback" && audit.fallback_reason && (
+                <p className="text-xs">
+                  Fallback reason: {audit.fallback_reason}
+                </p>
+              )}
               {audit.warnings.length > 0 && (
                 <p className="muted text-xs">
                   Notices: {audit.warnings.join(" · ")}
