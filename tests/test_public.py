@@ -211,3 +211,182 @@ async def test_public_isolation_and_markdown(
         c["category"] == "llms.txt" and c["evidence"] == "markdown_heading"
         for c in report["evaluation"]["checks"]
     )
+
+
+async def test_public_ai_origin_isolation_and_validation(site: "Site") -> None:
+    app = create_public_app(
+        Settings(_env_file=None, public_origins=ORIGIN, gemini_api_key=None)
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://test"
+    ) as session:
+        assert (
+            await session.post(
+                "/v1/ai/analyze",
+                json={},
+                headers={"Origin": "https://evil.example"},
+            )
+        ).status_code == 403
+        assert (
+            await session.post(
+                "/v1/ai/assistant",
+                json={"question": "Score?"},
+                headers={"Origin": "https://evil.example"},
+            )
+        ).status_code == 403
+        assert (
+            await session.post(
+                "/v1/ai/analyze",
+                json={"scan_id": "missing-id"},
+                headers={"Origin": ORIGIN},
+            )
+        ).status_code == 404
+        assert (
+            await session.post(
+                "/v1/ai/analyze",
+                content="plain",
+                headers={"Origin": ORIGIN, "Content-Type": "text/plain"},
+            )
+        ).status_code == 415
+        assert (
+            await session.post(
+                "/v1/ai/analyze",
+                content=b'{"x":"' + b"a" * 270_000 + b'"}',
+                headers={"Origin": ORIGIN, "Content-Type": "application/json"},
+            )
+        ).status_code == 413
+        status_resp = await session.get("/v1/ai/status", headers={"Origin": ORIGIN})
+        assert status_resp.status_code == 200
+        assert status_resp.json()["configured"] is False
+
+
+async def test_public_ai_cached_crawl_and_assistant(site: "Site") -> None:
+    from pydantic import BaseModel, SecretStr
+
+    from agentready.llm import GeminiClient
+    from agentready.llm.client import FunctionCallPayload, TurnResult
+
+    class FakeBackend:
+        def __init__(self, script: list[TurnResult]) -> None:
+            self.script = list(script)
+
+        async def generate(
+            self,
+            *,
+            model: str,
+            contents: object,
+            system_instruction: str,
+            temperature: float,
+            max_output_tokens: int,
+            response_schema: type[BaseModel] | None = None,
+            tools: object = None,
+        ) -> TurnResult:
+            return self.script.pop(0)
+
+    site.routes.update(
+        {
+            "/": (
+                '<html lang="en"><head><title>Docs</title>'
+                '<meta name="description" content="Install guide"></head>'
+                "<body><main><h1>Docs</h1><p>Install</p>"
+                "<pre>pip install demo-pkg</pre>"
+                '<img src="/x.png"></main></body></html>'
+            ),
+        }
+    )
+    audit_json = json.dumps(
+        {
+            "summary": "Install task verified; image alt text is missing.",
+            "site_purpose_assessment": "Static documentation page.",
+            "readiness_verdict": "moderate",
+            "readiness_rationale": "Extraction works; accessibility needs alt text.",
+            "issues": [
+                {
+                    "severity": "high",
+                    "area": "accessibility",
+                    "title": "Missing alt text",
+                    "evidence": "1 of 1 images missing alt",
+                    "rule_or_check": "alt",
+                    "affected_paths": ["/"],
+                }
+            ],
+            "recommendations": [],
+            "navigation_simulation": [],
+            "task_assessments": [],
+        }
+    )
+    assist_json = json.dumps(
+        {
+            "answer": "Add alt text to /x.png on /.",
+            "cited_paths": ["/", "/ghost"],
+            "cited_checks": ["accessibility", "fake"],
+            "suggested_actions": ["Add descriptive alt text."],
+        }
+    )
+    cfg = Settings(
+        _env_file=None,
+        public_origins=ORIGIN,
+        gemini_api_key=SecretStr("AIzaSyFakeUnitTestKeyDoNotExpose00000"),
+        scans_per_minute=2,
+        gemini_requests_per_minute=30,
+    )
+    backend = FakeBackend(
+        [
+            TurnResult(
+                function_calls=[
+                    FunctionCallPayload(
+                        name="run_retrieval_task", args={"task": "install"}
+                    )
+                ],
+                prompt_tokens=60,
+                output_tokens=20,
+            ),
+            TurnResult(text="Tool complete", prompt_tokens=70, output_tokens=10),
+            TurnResult(text=audit_json, prompt_tokens=120, output_tokens=100),
+            TurnResult(
+                function_calls=[
+                    FunctionCallPayload(name="list_evaluation_checks", args={})
+                ],
+                prompt_tokens=50,
+                output_tokens=10,
+            ),
+            TurnResult(text="Done", prompt_tokens=60, output_tokens=10),
+            TurnResult(text=assist_json, prompt_tokens=80, output_tokens=50),
+        ]
+    )
+    app = create_public_app(cfg, gemini_client=GeminiClient(cfg, backend=backend))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="https://test",
+        headers={"Origin": ORIGIN},
+    ) as session:
+        scan_resp = await session.post("/v1/analyze", json=TARGET)
+        scan = json.loads(scan_resp.text.splitlines()[-1])["scan"]
+        ai_resp = await session.post("/v1/ai/analyze", json={"scan_id": scan["id"]})
+        assert ai_resp.status_code == 200
+        ai_data = ai_resp.json()
+        assert ai_data["provider"] == "gemini"
+        assert ai_data["deterministic_score"] == scan["score"]
+        assert ai_data["tool_trace"][0]["tool"] == "run_retrieval_task"
+        assert "AIzaSyFakeUnitTestKey" not in ai_resp.text
+
+        # Simulate Render cold-restart fallback by passing report JSON instead of scan_id
+        assist_resp = await session.post(
+            "/v1/ai/assistant",
+            json={
+                "target": scan["target"],
+                "report": scan["report"],
+                "question": "What should I fix?",
+            },
+        )
+        assert assist_resp.status_code == 200
+        assist_data = assist_resp.json()
+        assert assist_data["provider"] == "gemini"
+        assert assist_data["cited_paths"] == ["/"]
+        assert assist_data["cited_checks"] == ["accessibility"]
+        assert assist_data["rejected_citations"] == 2
+
+        # Third AI request exceeds gemini_requests_per_minute=2
+        limited = await session.post("/v1/ai/analyze", json={"scan_id": scan["id"]})
+        assert limited.status_code == 429
+        assert "retry-after" in limited.headers
