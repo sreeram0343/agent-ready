@@ -25,7 +25,15 @@ from agentready.analyzer.scoring import Scorecard, score_page
 from agentready.analyzer.validator import validate_url
 from agentready.core.config import Settings, get_settings
 from agentready.core.exceptions import AgentReadyError
-from agentready.core.limits import MAX_BODY, BodyLimit, Budget
+from agentready.core.limits import (
+    MAX_BODY,
+    BodyLimit,
+    Budget,
+    KeyedBudget,
+    SQLDailyBudget,
+    hash_client_key,
+    require_single_worker,
+)
 from agentready.core.logger import configure_logging, get_logger
 from agentready.evaluation.readiness import Evaluation, evaluate
 from agentready.llm import (
@@ -131,6 +139,7 @@ def create_app(
 ) -> FastAPI:
     """Create one connection pool per application process."""
     config = settings or get_settings()
+    require_single_worker(shared_store_configured=config.redis_url is not None)
     production = config.environment == "production"
     if production and config.debug:
         raise ValueError("Disable DEBUG in production.")
@@ -143,7 +152,8 @@ def create_app(
         if item.strip()
     }
     engine = storage.database(config)
-    llm = gemini_client or GeminiClient(config)
+    daily_budget = SQLDailyBudget(engine, config.gemini_daily_token_limit)
+    llm = gemini_client or GeminiClient(config, daily_budget=daily_budget)
     busy = asyncio.Lock()
     jobs: dict[UUID, Job] = {}
     workers: dict[UUID, asyncio.Task[None]] = {}
@@ -169,6 +179,7 @@ def create_app(
     scans = Budget(config.scans_per_minute)
     reads = Budget(config.reads_per_minute)
     ai_calls = Budget(config.gemini_requests_per_minute)
+    per_client = KeyedBudget(max(config.reads_per_minute, 30))
     denials = Budget(30)
 
     def screen(request: Request) -> Response | None:
@@ -243,16 +254,26 @@ def create_app(
     @app.middleware("http")
     async def observe(request: Request, call_next: RequestResponseEndpoint) -> Response:
         start = monotonic()
+        req_id = request.headers.get("x-request-id") or str(uuid4())
+        ckey = hash_client_key(request.client.host if request.client else "unknown")
         response = screen(request)
+        if response is None and per_client.retry_after(ckey):
+            response = JSONResponse(
+                {"detail": "Client limit reached."},
+                429,
+                headers={"Retry-After": "10"},
+            )
         if response is None:
             response = await call_next(request)
         route = request.scope.get("route")
         logger.info(
-            "route=%s status=%d duration_ms=%.1f",
+            '{"event":"http_request","request_id":"%s","route":"%s","status":%d,"duration_ms":%.1f}',
+            req_id,
             getattr(route, "path", "unknown"),
             response.status_code,
             1000 * (monotonic() - start),
         )
+        response.headers["X-Request-ID"] = req_id
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -287,6 +308,20 @@ def create_app(
     @app.get("/ai/status")
     def ai_status() -> dict[str, object]:
         return llm.status()
+
+    @app.get("/metrics")
+    def metrics() -> dict[str, object]:
+        """Minimal operator telemetry snapshot for monitoring and spend alerts."""
+        return {
+            "llm_configured": llm.configured,
+            "llm_enabled": llm.enabled,
+            "llm_requests": llm.usage.requests,
+            "llm_tokens_total": llm.usage.total_tokens,
+            "llm_estimated_cost_usd": llm.usage.estimated_cost_usd,
+            "daily_tokens_used": llm.daily_budget.used(),
+            "daily_token_limit": llm.daily_budget.limit,
+            "active_jobs": sum(j.state == "running" for j in jobs.values()),
+        }
 
     @app.post("/scans/{key}/analyze")
     async def analyze_scan(key: UUID) -> AgenticAuditResult:
