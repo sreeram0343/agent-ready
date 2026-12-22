@@ -223,24 +223,33 @@ async def test_public_ai_origin_isolation_and_validation(site: "Site") -> None:
         assert (
             await session.post(
                 "/v1/ai/analyze",
-                json={},
+                json={"scan_id": "x", "ai_token": "1.bad"},
                 headers={"Origin": "https://evil.example"},
             )
         ).status_code == 403
         assert (
             await session.post(
                 "/v1/ai/assistant",
-                json={"question": "Score?"},
+                json={"scan_id": "x", "ai_token": "1.bad", "question": "Score?"},
                 headers={"Origin": "https://evil.example"},
             )
         ).status_code == 403
+        # P0-1: free-form report payload is rejected (extra="forbid")
         assert (
             await session.post(
                 "/v1/ai/analyze",
-                json={"scan_id": "missing-id"},
+                json={"scan_id": "x", "ai_token": "1.bad", "report": {}},
                 headers={"Origin": ORIGIN},
             )
-        ).status_code == 404
+        ).status_code == 422
+        # P0-1: invalid or missing capability token returns 403 before budget/cache
+        assert (
+            await session.post(
+                "/v1/ai/analyze",
+                json={"scan_id": "missing-id", "ai_token": "9999999999.deadbeef"},
+                headers={"Origin": ORIGIN},
+            )
+        ).status_code == 403
         assert (
             await session.post(
                 "/v1/ai/analyze",
@@ -251,13 +260,19 @@ async def test_public_ai_origin_isolation_and_validation(site: "Site") -> None:
         assert (
             await session.post(
                 "/v1/ai/analyze",
-                content=b'{"x":"' + b"a" * 270_000 + b'"}',
+                content=b'{"x":"' + b"a" * 20_000 + b'"}',
                 headers={"Origin": ORIGIN, "Content-Type": "application/json"},
             )
         ).status_code == 413
+        # P3-5: public status exposes ONLY configured and model (no telemetry)
         status_resp = await session.get("/v1/ai/status", headers={"Origin": ORIGIN})
         assert status_resp.status_code == 200
-        assert status_resp.json()["configured"] is False
+        assert status_resp.json() == {"configured": False, "model": None}
+        # P2-4: security headers applied to JSON responses too
+        assert status_resp.headers["x-content-type-options"] == "nosniff"
+        assert status_resp.headers["x-frame-options"] == "DENY"
+        assert status_resp.headers["referrer-policy"] == "no-referrer"
+        assert "x-request-id" in status_resp.headers
 
 
 async def test_public_ai_cached_crawl_and_assistant(site: "Site") -> None:
@@ -362,7 +377,23 @@ async def test_public_ai_cached_crawl_and_assistant(site: "Site") -> None:
     ) as session:
         scan_resp = await session.post("/v1/analyze", json=TARGET)
         scan = json.loads(scan_resp.text.splitlines()[-1])["scan"]
-        ai_resp = await session.post("/v1/ai/analyze", json={"scan_id": scan["id"]})
+        ai_token = scan["ai_token"]
+        assert ai_token and "." in ai_token
+
+        # P0-1: tampered token fails with 403 and does NOT consume AI budget
+        tampered = await session.post(
+            "/v1/ai/analyze", json={"scan_id": scan["id"], "ai_token": ai_token + "x"}
+        )
+        assert tampered.status_code == 403
+
+        # P3-5: configured public status still exposes zero telemetry
+        st = await session.get("/v1/ai/status")
+        assert set(st.json().keys()) == {"configured", "model"}
+        assert st.json()["configured"] is True
+
+        ai_resp = await session.post(
+            "/v1/ai/analyze", json={"scan_id": scan["id"], "ai_token": ai_token}
+        )
         assert ai_resp.status_code == 200
         ai_data = ai_resp.json()
         assert ai_data["provider"] == "gemini"
@@ -370,12 +401,11 @@ async def test_public_ai_cached_crawl_and_assistant(site: "Site") -> None:
         assert ai_data["tool_trace"][0]["tool"] == "run_retrieval_task"
         assert "AIzaSyFakeUnitTestKey" not in ai_resp.text
 
-        # Simulate Render cold-restart fallback by passing report JSON instead of scan_id
         assist_resp = await session.post(
             "/v1/ai/assistant",
             json={
-                "target": scan["target"],
-                "report": scan["report"],
+                "scan_id": scan["id"],
+                "ai_token": ai_token,
                 "question": "What should I fix?",
             },
         )
@@ -386,7 +416,39 @@ async def test_public_ai_cached_crawl_and_assistant(site: "Site") -> None:
         assert assist_data["cited_checks"] == ["accessibility"]
         assert assist_data["rejected_citations"] == 2
 
-        # Third AI request exceeds gemini_requests_per_minute=2
-        limited = await session.post("/v1/ai/analyze", json={"scan_id": scan["id"]})
+        # Third AI request exceeds scans_per_minute=2
+        limited = await session.post(
+            "/v1/ai/analyze", json={"scan_id": scan["id"], "ai_token": ai_token}
+        )
         assert limited.status_code == 429
         assert "retry-after" in limited.headers
+
+
+async def test_public_turnstile_verification(site: "Site") -> None:
+    site.routes["/"] = "<h1>Verified</h1>"
+    seen: list[str] = []
+
+    async def verify_token(token: str) -> bool:
+        seen.append(token)
+        return token == "good-token"
+
+    app = create_public_app(
+        Settings(_env_file=None, public_origins=ORIGIN, gemini_api_key=None),
+        turnstile_verifier=verify_token,
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="https://test",
+        headers={"Origin": ORIGIN},
+    ) as session:
+        assert (await session.post("/v1/analyze", json=TARGET)).status_code == 403
+        assert (
+            await session.post(
+                "/v1/analyze", json={**TARGET, "turnstile_token": "bad-token"}
+            )
+        ).status_code == 403
+        ok = await session.post(
+            "/v1/analyze", json={**TARGET, "turnstile_token": "good-token"}
+        )
+        assert ok.status_code == 200
+        assert seen == ["bad-token", "good-token"]
