@@ -58,9 +58,16 @@ class Settings(BaseSettings):
     gemini_max_tool_steps: int = Field(default=6, ge=1, le=15)
     gemini_max_output_tokens: int = Field(default=2048, ge=128, le=8192)
     gemini_max_run_tokens: int = Field(default=32000, ge=1000, le=200000)
+    gemini_daily_token_limit: int = Field(default=250_000, ge=0, le=100_000_000)
     gemini_temperature: float = Field(default=0.1, ge=0.0, le=1.0)
     gemini_cache_ttl_seconds: int = Field(default=300, ge=0, le=86400)
     gemini_cache_max_entries: int = Field(default=256, ge=0, le=4096)
+
+    # Public scanner hardening & optional shared stores / bot verification
+    turnstile_secret_key: SecretStr | None = None
+    public_ai_token_secret: SecretStr | None = None
+    redis_url: SecretStr | None = None
+    scan_retention_days: int = Field(default=90, ge=1, le=3650)
 
     @property
     def gemini_configured(self) -> bool:
