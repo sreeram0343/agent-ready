@@ -630,3 +630,41 @@ async def test_api_ai_endpoints_preserve_auth_and_scores(tmp_path: Path) -> None
 
         stored = (await client.get(f"/scans/{scan_id}", headers=headers)).json()
         assert stored["score"] == report.site_score
+
+
+async def test_daily_token_budget_persistence_and_kill_switch(tmp_path: Path) -> None:
+    from agentready.core.limits import SQLDailyBudget
+
+    db_cfg = Settings(
+        _env_file=None,
+        database_url=SecretStr(f"sqlite:///{tmp_path / 'budget.db'}"),
+    )
+    engine = storage.database(db_cfg)
+    budget = SQLDailyBudget(engine, limit=100)
+    assert budget.check(50) is True
+    assert budget.record(80) == 80
+    # Re-create instance simulating process restart; usage persists!
+    restarted = SQLDailyBudget(engine, limit=100)
+    assert restarted.used() == 80
+    assert restarted.check(30) is False
+
+    _, report = _sample_report()
+    backend = ScriptedBackend([TurnResult(text='{"label":"x","count":1}')])
+    capped_client = GeminiClient(
+        _settings(gemini_daily_token_limit=100),
+        backend=backend,
+        daily_budget=restarted,
+    )
+    res = await run_agentic_audit(
+        report, capped_client, target="https://atlas.example/"
+    )
+    assert res.provider == "fallback"
+    assert not backend.calls
+
+    disabled_client = GeminiClient(_settings(gemini_enabled=False), backend=backend)
+    res2 = await run_agentic_audit(
+        report, disabled_client, target="https://atlas.example/"
+    )
+    assert res2.provider == "fallback"
+    assert not backend.calls
+    engine.dispose()
