@@ -16,7 +16,7 @@ from agentready.core.exceptions import (
     LLMTimeoutError,
     LLMValidationError,
 )
-from agentready.core.limits import Budget
+from agentready.core.limits import Budget, DailyTokenBudget, InMemoryDailyBudget
 from agentready.core.logger import get_logger
 from agentready.evaluation.suggestions import Evidence
 from agentready.llm.cache import ResponseCache, build_cache_key
@@ -181,6 +181,7 @@ class GeminiClient:
         backend: GeminiBackend | None = None,
         cache: ResponseCache | None = None,
         rate_limiter: Budget | None = None,
+        daily_budget: DailyTokenBudget | None = None,
     ) -> None:
         self.settings = settings
         self.model = settings.gemini_model
@@ -191,6 +192,9 @@ class GeminiClient:
             ttl_seconds=settings.gemini_cache_ttl_seconds,
         )
         self.rate_limiter = rate_limiter or Budget(settings.gemini_requests_per_minute)
+        self.daily_budget: DailyTokenBudget = daily_budget or InMemoryDailyBudget(
+            settings.gemini_daily_token_limit
+        )
         self.usage = UsageStats(model=self.model)
 
     @property
@@ -212,8 +216,15 @@ class GeminiClient:
             )
         return self._backend
 
+    def public_status(self) -> dict[str, Any]:
+        """Minimal public status payload without telemetry or spend counters."""
+        return {
+            "configured": self.configured,
+            "model": self.model if self.configured else None,
+        }
+
     def status(self) -> dict[str, Any]:
-        """Return safe, credential-free operational telemetry."""
+        """Return safe, credential-free operator telemetry."""
         return {
             "provider": "gemini",
             "configured": self.configured,
@@ -221,6 +232,8 @@ class GeminiClient:
             "model": self.model,
             "cache_entries": len(self.cache),
             "requests_per_minute": self.settings.gemini_requests_per_minute,
+            "daily_token_limit": self.daily_budget.limit,
+            "daily_tokens_used": self.daily_budget.used(),
             "usage": self.usage.model_dump(),
         }
 
@@ -234,8 +247,20 @@ class GeminiClient:
         run_usage: UsageStats,
         max_run_tokens: int,
     ) -> TurnResult:
+        if not self.enabled:
+            raise LLMError("Gemini integration is disabled by kill switch.")
         if run_usage.total_tokens >= max_run_tokens:
             raise LLMRateLimitError("Per-run Gemini token budget exceeded.")
+        # Rough conservative projection before invoking the provider.
+        projected = max(
+            1,
+            min(
+                self.settings.gemini_max_output_tokens,
+                max(0, max_run_tokens - run_usage.total_tokens),
+            ),
+        )
+        if not self.daily_budget.check(projected_tokens=projected):
+            raise LLMRateLimitError("Daily Gemini token budget exceeded.")
         backend = self._ensure_backend()
         attempts = self.settings.gemini_max_retries + 1
         last_error: Exception | None = None
@@ -259,6 +284,7 @@ class GeminiClient:
                         tools=tools,
                     )
                 elapsed = round((perf_counter() - started) * 1000)
+                self.daily_budget.record(turn.prompt_tokens + turn.output_tokens)
                 run_usage.record(
                     model=self.model,
                     prompt_tokens=turn.prompt_tokens,
