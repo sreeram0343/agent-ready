@@ -1,15 +1,24 @@
-"""Stateless public scanner. No operator routes, credentials or database access."""
+"""Public scanner holding server-side Gemini credentials with strict capability gating.
+
+No operator routes, scan history database, or debug docs are exposed here.
+Public AI routes accept only a server-cached scan_id paired with a short-lived
+HMAC-SHA256 capability token issued at scan completion.
+"""
 
 import asyncio
+import hashlib
+import hmac
 import json
+import secrets
 from collections import OrderedDict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
 from ipaddress import ip_address
-from time import monotonic
+from time import monotonic, time
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -22,7 +31,16 @@ from agentready.analyzer.validator import validate_url
 from agentready.api import Report, summarize
 from agentready.core.config import Settings, get_settings
 from agentready.core.exceptions import AgentReadyError
-from agentready.core.limits import MAX_BODY, Budget
+from agentready.core.limits import (
+    MAX_BODY,
+    Budget,
+    DailyTokenBudget,
+    InMemoryDailyBudget,
+    KeyedBudget,
+    SQLDailyBudget,
+    hash_client_key,
+    require_single_worker,
+)
 from agentready.core.logger import get_logger
 from agentready.llm import (
     AgenticAuditResult,
@@ -35,25 +53,25 @@ from agentready.llm import (
 )
 
 logger = get_logger(__name__)
-MAX_AI_BODY = 262_144
+MAX_AI_BODY = 16_384
 _CACHE_TTL_SECONDS = 900
-_CACHE_MAX_SCANS = 32
+_CACHE_MAX_SCANS = 8
+TurnstileVerifier = Callable[[str], Awaitable[bool]]
 
 
 class Target(BaseModel, extra="forbid"):
     url: str = Field(min_length=1, max_length=2048)
+    turnstile_token: str | None = Field(default=None, max_length=4096)
 
 
 class PublicAIAnalyzeRequest(BaseModel, extra="forbid"):
-    scan_id: str | None = Field(default=None, max_length=64)
-    target: str | None = Field(default=None, max_length=2048)
-    report: Report | None = None
+    scan_id: str = Field(min_length=1, max_length=64)
+    ai_token: str = Field(min_length=1, max_length=256)
 
 
 class PublicAIAssistantRequest(BaseModel, extra="forbid"):
-    scan_id: str | None = Field(default=None, max_length=64)
-    target: str | None = Field(default=None, max_length=2048)
-    report: Report | None = None
+    scan_id: str = Field(min_length=1, max_length=64)
+    ai_token: str = Field(min_length=1, max_length=256)
     question: str = Field(min_length=2, max_length=1200)
     history: list[AssistantMessage] = Field(default_factory=list, max_length=10)
 
@@ -124,11 +142,12 @@ async def read_json_body(request: Request, *, max_bytes: int = MAX_BODY) -> byte
         raise HTTPException(408, "Request timed out.") from None
 
 
-async def read_target(request: Request) -> str:
-    """Bound streamed input before asking the JSON decoder to parse it."""
+async def read_target_payload(request: Request) -> tuple[str, str | None]:
+    """Validate streamed scan target and optional Turnstile token."""
     data = await read_json_body(request, max_bytes=MAX_BODY)
     try:
-        return destination(Target.model_validate_json(data).url)
+        parsed = Target.model_validate_json(data)
+        return destination(parsed.url), parsed.turnstile_token
     except (AgentReadyError, ValueError, ValidationError):
         raise HTTPException(
             422,
@@ -157,13 +176,32 @@ def _empty_message(result: CrawlReport) -> str:
     )
 
 
+async def _verify_turnstile_remote(secret: str, token: str) -> bool:
+    """Verify a Cloudflare Turnstile response token server-side."""
+    try:
+        async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
+            resp = await client.post(
+                "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                data={"secret": secret, "response": token},
+            )
+        if resp.status_code != 200:
+            return False
+        body = resp.json()
+        return bool(isinstance(body, dict) and body.get("success") is True)
+    except (httpx.HTTPError, ValueError):
+        return False
+
+
 def create_public_app(
     settings: Settings | None = None,
     *,
     gemini_client: GeminiClient | None = None,
+    turnstile_verifier: TurnstileVerifier | None = None,
+    daily_budget: DailyTokenBudget | None = None,
 ) -> FastAPI:
-    """Use a single worker with fixed ceilings even if operator settings are larger."""
+    """Use a single worker with fixed ceilings and capability-gated AI endpoints."""
     config = settings or get_settings()
+    require_single_worker(shared_store_configured=config.redis_url is not None)
     origins = [
         item.strip() for item in config.public_origins.split(",") if item.strip()
     ]
@@ -199,11 +237,86 @@ def create_public_app(
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        req_id = request.headers.get("x-request-id") or str(uuid4())
+        started = monotonic()
+        response = await call_next(request)
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Request-ID", req_id)
+        logger.info(
+            json.dumps(
+                {
+                    "event": "http_request",
+                    "request_id": req_id,
+                    "route": getattr(request.scope.get("route"), "path", "unknown"),
+                    "method": request.method,
+                    "status": response.status_code,
+                    "duration_ms": round(1000 * (monotonic() - started), 1),
+                }
+            )
+        )
+        return response
+
+    signing_key = (
+        config.public_ai_token_secret.get_secret_value().encode("utf-8")
+        if config.public_ai_token_secret
+        else secrets.token_bytes(32)
+    )
+    turnstile_secret = (
+        config.turnstile_secret_key.get_secret_value().strip()
+        if config.turnstile_secret_key
+        else ""
+    )
+
+    def issue_ai_token(scan_id: str) -> str:
+        exp = int(time()) + _CACHE_TTL_SECONDS
+        sig = hmac.new(
+            signing_key, f"{scan_id}:{exp}".encode(), hashlib.sha256
+        ).hexdigest()
+        return f"{exp}.{sig}"
+
+    def verify_ai_token(scan_id: str, token: str) -> bool:
+        parts = token.split(".", 1)
+        if len(parts) != 2 or not parts[0].isascii() or not parts[0].isdecimal():
+            return False
+        exp = int(parts[0])
+        if exp < int(time()):
+            return False
+        expected = hmac.new(
+            signing_key, f"{scan_id}:{exp}".encode(), hashlib.sha256
+        ).hexdigest()
+        return hmac.compare_digest(parts[1], expected)
+
+    def client_key(request: Request) -> str:
+        host = request.client.host if request.client else "unknown"
+        return hash_client_key(host)
+
+    # Resolve persistent daily budget when DATABASE_URL is provided; else in-memory.
+    resolved_daily: DailyTokenBudget
+    if daily_budget is not None:
+        resolved_daily = daily_budget
+    elif config.database_url is not None:
+        from agentready import storage
+
+        resolved_daily = SQLDailyBudget(
+            storage.database(config), config.gemini_daily_token_limit
+        )
+    else:
+        resolved_daily = InMemoryDailyBudget(config.gemini_daily_token_limit)
+
     requests = Budget(60)
+    per_client_requests = KeyedBudget(20)
     scans = Budget(min(config.scans_per_minute, 12))
+    per_client_scans = KeyedBudget(min(config.scans_per_minute, 4))
     # Cap user-facing AI invocations separately from per-turn Gemini SDK calls.
     ai_budget = Budget(min(config.scans_per_minute, 6))
-    llm = gemini_client or GeminiClient(config)
+    per_client_ai = KeyedBudget(min(config.scans_per_minute, 3))
+    llm = gemini_client or GeminiClient(config, daily_budget=resolved_daily)
     targets: dict[str, Budget] = {}
     active: set[str] = set()
     active_ai = 0
@@ -223,27 +336,29 @@ def create_public_app(
         while len(scan_cache) > _CACHE_MAX_SCANS:
             scan_cache.popitem(last=False)
 
-    def resolve_scan_context(
-        scan_id: str | None,
-        target: str | None,
-        report: Report | None,
-    ) -> tuple[str, Report, CrawlReport | None]:
-        """Prefer server-side cached crawl snapshots; fall back to validated report JSON."""
-        if scan_id and scan_id in scan_cache:
-            entry = scan_cache[scan_id]
-            if entry.expires_at > monotonic():
-                scan_cache.move_to_end(scan_id)
-                return entry.target, entry.report, entry.crawl_report
+    def resolve_cached_scan(scan_id: str) -> tuple[str, Report, CrawlReport]:
+        entry = scan_cache.get(scan_id)
+        if entry is None:
+            raise HTTPException(404, "Scan snapshot expired or unavailable.")
+        if entry.expires_at <= monotonic():
             del scan_cache[scan_id]
-        if report is None:
+            raise HTTPException(404, "Scan snapshot expired or unavailable.")
+        scan_cache.move_to_end(scan_id)
+        return entry.target, entry.report, entry.crawl_report
+
+    def reserve(budget: Budget) -> None:
+        retry = budget.retry_after()
+        if retry:
             raise HTTPException(
-                404,
-                "Scan snapshot expired or unavailable. Provide the report data to analyze.",
+                429, "Scan limit reached.", headers={"Retry-After": str(retry)}
             )
-        if len(report.pages) > 100:
-            raise HTTPException(422, "Too many pages for public AI analysis.")
-        safe_target = (target or "").partition("?")[0].strip()[:2048]
-        return safe_target, report, None
+
+    def reserve_client(keyed: KeyedBudget, key: str) -> None:
+        retry = keyed.retry_after(key)
+        if retry:
+            raise HTTPException(
+                429, "Client limit reached.", headers={"Retry-After": str(retry)}
+            )
 
     @app.get("/health/live")
     async def live() -> dict[str, str]:
@@ -254,25 +369,32 @@ def create_public_app(
         origin_header = request.headers.get("origin")
         if origin_header is not None and origin_header not in origins:
             raise HTTPException(403, "Origin not allowed.")
+        reserve_client(per_client_requests, client_key(request))
         reserve(requests)
-        return llm.status()
-
-    def reserve(budget: Budget) -> None:
-        retry = budget.retry_after()
-        if retry:
-            raise HTTPException(
-                429, "Scan limit reached.", headers={"Retry-After": str(retry)}
-            )
+        return llm.public_status()
 
     @app.post("/v1/analyze")
     async def analyze(request: Request) -> StreamingResponse:
         if request.headers.get("origin") not in origins:
             raise HTTPException(403, "Origin not allowed.")
+        ckey = client_key(request)
+        reserve_client(per_client_requests, ckey)
         reserve(requests)
-        url = await read_target(request)
+        url, turnstile_token = await read_target_payload(request)
+        if turnstile_secret or turnstile_verifier is not None:
+            if not turnstile_token:
+                raise HTTPException(403, "Bot verification required.")
+            verified = (
+                await turnstile_verifier(turnstile_token)
+                if turnstile_verifier is not None
+                else await _verify_turnstile_remote(turnstile_secret, turnstile_token)
+            )
+            if not verified:
+                raise HTTPException(403, "Bot verification failed.")
         host = urlsplit(url).netloc
         if host in active or len(active) >= 2:
             raise HTTPException(429, "Scanner busy.", headers={"Retry-After": "10"})
+        reserve_client(per_client_scans, ckey)
         reserve(scans)
         # Bound host accounting independently of spoofable forwarding headers.
         if len(targets) >= 128 and host not in targets:
@@ -324,8 +446,10 @@ def create_public_app(
                         loop = asyncio.get_running_loop()
                         emit("scoring")
                         report = await asyncio.to_thread(summarize, result, progress)
+                        ai_token: str | None = None
                         if result.pages:
                             cache_scan(scan_id, url, report, result)
+                            ai_token = issue_ai_token(scan_id)
                         # A fast worker may finish before its future is awaited.
                         # Drain queued progress callbacks before the terminal event.
                         await asyncio.sleep(0)
@@ -336,16 +460,19 @@ def create_public_app(
                                 if result.stop_reason == "policy_unavailable"
                                 else _empty_message(result)
                             )
+                        scan_payload: dict[str, object] = {
+                            "id": scan_id,
+                            "created_at": datetime.now(UTC).isoformat(),
+                            "target": url,
+                            "score": report.site_score,
+                            "report": report.model_dump(mode="json"),
+                        }
+                        if ai_token is not None:
+                            scan_payload["ai_token"] = ai_token
                         emit(
                             "complete" if result.pages else "error",
                             **details,
-                            scan={
-                                "id": scan_id,
-                                "created_at": datetime.now(UTC).isoformat(),
-                                "target": url,
-                                "score": report.site_score,
-                                "report": report.model_dump(mode="json"),
-                            },
+                            scan=scan_payload,
                         )
                 except TimeoutError:
                     emit("error", message="The website took too long to respond.")
@@ -365,7 +492,18 @@ def create_public_app(
                     yield (json.dumps(event) + "\n").encode()
                     if event["stage"] in ("complete", "error"):
                         logger.info(
-                            "public_scan id=%s stage=%s", scan_id, event["stage"]
+                            json.dumps(
+                                {
+                                    "event": "public_scan",
+                                    "request_id": scan_id,
+                                    "stage": event["stage"],
+                                    "stop_reason": (
+                                        event.get("scan", {})
+                                        .get("report", {})
+                                        .get("stop_reason")
+                                    ),
+                                }
+                            )
                         )
                         return
             finally:
@@ -390,23 +528,38 @@ def create_public_app(
         nonlocal active_ai
         if request.headers.get("origin") not in origins:
             raise HTTPException(403, "Origin not allowed.")
+        ckey = client_key(request)
+        reserve_client(per_client_requests, ckey)
         reserve(requests)
         raw = await read_json_body(request, max_bytes=MAX_AI_BODY)
         try:
             payload = PublicAIAnalyzeRequest.model_validate_json(raw)
         except ValidationError:
             raise HTTPException(422, "Invalid AI analysis request.") from None
-        target, report, crawl_report = resolve_scan_context(
-            payload.scan_id, payload.target, payload.report
-        )
+        # Verify capability token BEFORE reserving AI budget or active slots.
+        if not verify_ai_token(payload.scan_id, payload.ai_token):
+            raise HTTPException(403, "Invalid or expired scan capability token.")
+        target, report, crawl_report = resolve_cached_scan(payload.scan_id)
         if active_ai >= 2:
             raise HTTPException(429, "AI analyzer busy.", headers={"Retry-After": "10"})
+        reserve_client(per_client_ai, ckey)
         reserve(ai_budget)
         active_ai += 1
         try:
-            return await run_agentic_audit(
+            result = await run_agentic_audit(
                 report, llm, target=target, crawl_report=crawl_report
             )
+            logger.info(
+                json.dumps(
+                    {
+                        "event": "public_ai_analyze",
+                        "scan_id": payload.scan_id,
+                        "provider": result.provider,
+                        "tokens": result.usage.total_tokens,
+                    }
+                )
+            )
+            return result
         finally:
             active_ai -= 1
 
@@ -415,29 +568,44 @@ def create_public_app(
         nonlocal active_ai
         if request.headers.get("origin") not in origins:
             raise HTTPException(403, "Origin not allowed.")
+        ckey = client_key(request)
+        reserve_client(per_client_requests, ckey)
         reserve(requests)
         raw = await read_json_body(request, max_bytes=MAX_AI_BODY)
         try:
             payload = PublicAIAssistantRequest.model_validate_json(raw)
         except ValidationError:
             raise HTTPException(422, "Invalid assistant request.") from None
-        target, report, crawl_report = resolve_scan_context(
-            payload.scan_id, payload.target, payload.report
-        )
+        # Verify capability token BEFORE reserving AI budget or active slots.
+        if not verify_ai_token(payload.scan_id, payload.ai_token):
+            raise HTTPException(403, "Invalid or expired scan capability token.")
+        target, report, crawl_report = resolve_cached_scan(payload.scan_id)
         if active_ai >= 2:
             raise HTTPException(
                 429, "AI assistant busy.", headers={"Retry-After": "10"}
             )
+        reserve_client(per_client_ai, ckey)
         reserve(ai_budget)
         active_ai += 1
         try:
-            return await answer_dashboard_question(
+            result = await answer_dashboard_question(
                 report,
                 AssistantRequest(question=payload.question, history=payload.history),
                 llm,
                 target=target,
                 crawl_report=crawl_report,
             )
+            logger.info(
+                json.dumps(
+                    {
+                        "event": "public_ai_assistant",
+                        "scan_id": payload.scan_id,
+                        "provider": result.provider,
+                        "tokens": result.usage.total_tokens,
+                    }
+                )
+            )
+            return result
         finally:
             active_ai -= 1
 
