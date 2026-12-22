@@ -206,6 +206,21 @@ async def verify(url: str, revision: str) -> None:
             print(f"Verified {width}px, release {revision}")
 
 
+async def check_ai_status_contract() -> None:
+    """Assert the live public backend exposes the minimal /v1/ai/status contract."""
+    import httpx
+
+    status_url = "https://agentready-scanner-ot4y.onrender.com/v1/ai/status"
+    async with httpx.AsyncClient(timeout=20) as client:
+        resp = await client.get(status_url)
+    assert resp.status_code == 200, f"/v1/ai/status returned {resp.status_code}"
+    payload = resp.json()
+    assert set(payload.keys()) == {"configured", "model"}, (
+        f"Unexpected /v1/ai/status keys: {sorted(payload.keys())}"
+    )
+    assert isinstance(payload["configured"], bool)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true")
@@ -213,6 +228,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.live:
         asyncio.run(verify(PUBLIC_URL, args.revision))
+        asyncio.run(check_ai_status_contract())
         return
     handler = partial(SimpleHTTPRequestHandler, directory="web/dist")
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
