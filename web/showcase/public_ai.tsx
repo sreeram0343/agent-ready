@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Scan } from "../app/report";
 
 type ToolTraceItem = {
@@ -100,86 +100,35 @@ const STARTERS = [
   "Are there accessibility or metadata gaps?",
 ];
 
-function compactReport(scan: Scan) {
-  const report = scan.report;
-  return {
-    site_score: scan.score,
-    attempted: report.attempted,
-    failed: report.failed,
-    blocked: report.blocked,
-    duplicates: report.duplicates,
-    discovered: report.discovered ?? null,
-    succeeded: report.pages.length,
-    skipped: report.skipped ?? null,
-    stop_reason: report.stop_reason ?? null,
-    // Omit huge URL lists so the payload stays bounded well below server limits.
-    urls: (report.urls ?? []).slice(0, 60),
-    warnings: [],
-    pages: report.pages.slice(0, 40),
-    evaluation: report.evaluation ?? null,
-    retries: report.retries ?? 0,
-    crawl_ms: report.crawl_ms ?? 0,
-  };
-}
-
 async function callPublicAI<T>(
   origin: string,
   path: "/v1/ai/analyze" | "/v1/ai/assistant",
-  scan: Scan,
-  isLive: boolean,
+  scanId: string,
+  aiToken: string,
   extra: Record<string, unknown>,
 ): Promise<T> {
-  const send = async (body: Record<string, unknown>) =>
-    fetch(origin + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      credentials: "omit",
-      redirect: "error",
-      signal: AbortSignal.timeout(90000),
-    });
-
-  // Prefer server-side cached crawl snapshots for live scans (enables live tools).
-  let response = isLive
-    ? await send({ scan_id: scan.id, ...extra })
-    : await send({
-        target: scan.target,
-        report: compactReport(scan),
-        ...extra,
-      });
-
-  // If the stateless Render instance restarted or expired its cache, retry with compact JSON.
-  // Do NOT retry on a route-level 404 ("Not Found") when the endpoint itself is not deployed.
-  if (isLive && response.status === 404) {
-    const firstErr = await response
-      .clone()
-      .json()
-      .catch(() => ({}));
-    const expired =
-      typeof firstErr.detail === "string" &&
-      /expired|unavailable/i.test(firstErr.detail);
-    if (expired) {
-      response = await send({
-        target: scan.target,
-        report: compactReport(scan),
-        ...extra,
-      });
-    }
-  }
+  const response = await fetch(origin + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scan_id: scanId, ai_token: aiToken, ...extra }),
+    credentials: "omit",
+    redirect: "error",
+    signal: AbortSignal.timeout(90000),
+  });
   if (response.status === 429) {
     throw new Error("AI request limit reached. Please wait a minute and retry.");
   }
+  if (response.status === 403 || response.status === 404) {
+    throw new Error(
+      "This scan session expired. Run a fresh scan to use AI analysis.",
+    );
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 404 && data.detail === "Not Found") {
-      throw new Error(
-        "AI reasoning endpoint is not deployed on the scanner backend yet. Deploy the latest backend commit to enable Gemini analysis.",
-      );
-    }
     throw new Error(
       typeof data.detail === "string"
         ? data.detail
-        : "AI reasoning service is unavailable right now.",
+        : "AI analysis is temporarily unavailable.",
     );
   }
   return data as T;
@@ -194,29 +143,60 @@ export default function PublicAssistant({
   origin: string;
   isLive: boolean;
 }) {
+  const [available, setAvailable] = useState(false);
   const [tab, setTab] = useState<"audit" | "assistant">("audit");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<ChatTurn[]>([]);
   const [audit, setAudit] = useState<AuditResult | null>(null);
+  const aiToken = scan.ai_token;
+
+  // Probe backend availability strictly for live scans with a capability token.
+  // Demo and local CLI reports stay completely offline with zero outbound requests.
+  useEffect(() => {
+    if (!isLive || !aiToken) {
+      setAvailable(false);
+      return;
+    }
+    let cancelled = false;
+    fetch(origin + "/v1/ai/status", {
+      method: "GET",
+      credentials: "omit",
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) setAvailable(Boolean(data && data.configured === true));
+      })
+      .catch(() => {
+        if (!cancelled) setAvailable(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLive, aiToken, origin]);
+
+  if (!isLive || !aiToken || !available) return null;
 
   async function runAudit() {
+    if (!aiToken) return;
     setError("");
     setBusy(true);
     try {
       const result = await callPublicAI<AuditResult>(
         origin,
         "/v1/ai/analyze",
-        scan,
-        isLive,
+        scan.id,
+        aiToken,
         {},
       );
       setAudit(result);
       setTab("audit");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to run Gemini analysis.",
+        err instanceof Error ? err.message : "Unable to run AI analysis.",
       );
     } finally {
       setBusy(false);
@@ -225,7 +205,7 @@ export default function PublicAssistant({
 
   async function ask(text: string) {
     const trimmed = text.trim();
-    if (trimmed.length < 2 || busy) return;
+    if (!aiToken || trimmed.length < 2 || busy) return;
     setError("");
     setBusy(true);
     const history = messages.slice(-6).map((item) => ({
@@ -238,8 +218,8 @@ export default function PublicAssistant({
       const reply = await callPublicAI<AssistantReply>(
         origin,
         "/v1/ai/assistant",
-        scan,
-        isLive,
+        scan.id,
+        aiToken,
         { question: trimmed, history },
       );
       setMessages((prev) => [
@@ -247,7 +227,6 @@ export default function PublicAssistant({
         { role: "assistant", content: reply.answer, meta: reply },
       ]);
     } catch (err) {
-      // Remove the unanswered user turn and restore the input so retry is one click.
       setMessages((prev) => prev.slice(0, -1));
       setQuestion(trimmed);
       setError(
@@ -339,16 +318,16 @@ export default function PublicAssistant({
               <p className="text-sm">{audit.summary}</p>
               <p className="muted text-sm">{audit.site_purpose_assessment}</p>
               <p className="muted text-sm">{audit.readiness_rationale}</p>
+              {audit.provider === "fallback" && audit.fallback_reason && (
+                <p className="text-xs">
+                  Fallback reason: {audit.fallback_reason}
+                </p>
+              )}
               {audit.injection_signals.length > 0 && (
                 <p className="text-xs">
                   Security: detected {audit.injection_signals.length} suspected
                   prompt-injection marker(s) in site content; treated as
                   untrusted data.
-                </p>
-              )}
-              {audit.provider === "fallback" && audit.fallback_reason && (
-                <p className="text-xs">
-                  Fallback reason: {audit.fallback_reason}
                 </p>
               )}
               {audit.warnings.length > 0 && (
@@ -454,11 +433,7 @@ export default function PublicAssistant({
           {messages.length > 0 && (
             <div className="grid gap-3 max-h-96 overflow-auto">
               {messages.map((turn, index) => (
-                <div
-                  key={index}
-                  className="check"
-                  style={{ flexDirection: "column", alignItems: "stretch" }}
-                >
+                <div className="check chatTurn" key={index}>
                   <small className="label">
                     {turn.role === "user"
                       ? "You"
