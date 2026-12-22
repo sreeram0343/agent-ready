@@ -23,6 +23,7 @@ type Page = {
 export type Scan = Summary & {
   timeline?: string[];
   notice?: string;
+  ai_token?: string;
   report: {
     evaluation?: {
       version: string;
