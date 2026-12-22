@@ -2,6 +2,10 @@
 .evidence {
   overflow-wrap: anywhere;
 }
+.chatTurn {
+  flex-direction: column;
+  align-items: stretch;
+}
 .breakdown {
   display: grid;
   gap: 0 32px;
