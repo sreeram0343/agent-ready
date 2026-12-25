@@ -106,7 +106,7 @@ def model() -> tuple[dict[str, float], list[tuple[str, set[str]]]]:
 def classify(pages: list[Page]) -> tuple[str, list[str]]:
     """Vote using the nearest labeled documents. Abstain on ambiguous evidence."""
     weights, rows = model()
-    votes: Counter[str] = Counter()
+    votes: dict[str, float] = defaultdict(float)
     signals: dict[str, set[str]] = defaultdict(set)
     for page in pages:
         terms = features(page)
@@ -133,7 +133,7 @@ def classify(pages: list[Page]) -> tuple[str, list[str]]:
             if similarity >= 0.18:
                 votes[label] += similarity**2
                 signals[label].update(shared)
-    top = votes.most_common(2)
+    top = sorted(votes.items(), key=lambda item: item[1], reverse=True)[:2]
     if not top or (len(top) > 1 and top[0][1] < 1.2 * top[1][1]):
         return "unknown", []
     label = top[0][0]
