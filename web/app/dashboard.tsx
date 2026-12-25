@@ -170,6 +170,7 @@ export default function Dashboard({
           </div>
         </div>
         <div className="grid content-center gap-5">
+          <p className="label">Page diagnostics</p>
           {(["discoverability", "semantics"] as const).map((name) => {
             const score = average(pages, name);
             return (
