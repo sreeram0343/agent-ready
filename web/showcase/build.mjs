@@ -66,30 +66,62 @@ const stylesheet =
   style.css;
 const dir = "dist";
 await mkdir(dir, { recursive: true });
-if (
-  (await readdir(dir)).some(
-    (name) => !["index.html", "report.js", "report.css"].includes(name),
-  )
-)
+const allowedDist = [
+  "index.html",
+  "report.js",
+  "report.css",
+  "robots.txt",
+  "sitemap.xml",
+  "llms.txt",
+  "favicon.svg",
+];
+if ((await readdir(dir)).some((name) => !allowedDist.includes(name)))
   throw Error("Unexpected file in web/dist");
 const script = result.outputFiles[0].contents;
 const hash = (bytes) =>
   "sha384-" + createHash("sha384").update(bytes).digest("base64");
 const js = hash(script),
   css = hash(stylesheet);
+const publicSite = "https://agentready-sreeram.vercel.app/";
 await writeFile(dir + "/report.js", script);
 await writeFile(dir + "/report.css", stylesheet);
+await writeFile(
+  dir + "/robots.txt",
+  `User-agent: *\nAllow: /\nSitemap: ${publicSite}sitemap.xml\n`,
+);
+await writeFile(
+  dir + "/sitemap.xml",
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${publicSite}</loc></url>\n</urlset>\n`,
+);
+await writeFile(
+  dir + "/llms.txt",
+  `# AgentReady\n\n> Evidence-based evaluation of how AI agents discover, understand, and navigate websites.\n\n- [Live Scanner](${publicSite})\n- [Source Code & Docs](https://github.com/sreeram0343/agent-ready)\n`,
+);
+await writeFile(
+  dir + "/favicon.svg",
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#111"/><circle cx="16" cy="16" r="8" fill="none" stroke="#fff" stroke-width="2.5"/></svg>\n`,
+);
 await writeFile(
   dir + "/index.html",
   `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '${js}'; style-src 'self' 'unsafe-inline'; font-src data:; connect-src ${origin}; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '${js}'; style-src 'self' 'unsafe-inline'; font-src data:; img-src 'self' data:; connect-src ${origin}; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111111">
 <meta name="revision" content="${revision}">
 <meta name="description" content="Find out how AI agents discover and understand your website. Analyze public pages and get prioritized fixes.">
-<link rel="canonical" href="https://agentready-sreeram.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AgentReady">
+<meta property="og:title" content="AgentReady · AI website readiness">
+<meta property="og:description" content="Evaluate how AI agents discover, understand, and navigate your website with verifiable evidence.">
+<meta property="og:url" content="${publicSite}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="AgentReady · AI website readiness">
+<meta name="twitter:description" content="Evaluate how AI agents discover, understand, and navigate your website with verifiable evidence.">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="canonical" href="${publicSite}">
 <title>AgentReady · AI website readiness</title>
 <link rel="stylesheet" href="./report.css?v=${revision}" integrity="${css}">
 <script defer src="./report.js?v=${revision}" integrity="${js}"></script>
