@@ -231,7 +231,7 @@ class AuditToolContext:
     @property
     def valid_tasks(self) -> set[str]:
         """All known retrieval task names."""
-        tasks = set(ALLOWED_TASKS)
+        tasks: set[str] = set(ALLOWED_TASKS)
         if self.report.evaluation is not None:
             tasks.update(t.task for t in self.report.evaluation.trials)
         return tasks
