@@ -51,15 +51,39 @@ def test_unlimited_pages() -> None:
 
 @pytest.mark.parametrize("debug,level", [(True, logging.DEBUG), (False, logging.INFO)])
 def test_logging(debug: bool, level: int) -> None:
-    # Avoid replacing pytest's own logging handlers.
-    with (
-        patch("agentready.core.logger.get_settings") as settings,
-        patch("logging.basicConfig") as configure,
-    ):
-        settings.return_value.debug = debug
-        configure_logging()
-        assert configure.call_args.kwargs["level"] == level
+    import io
+    import json
+
+    buf = io.StringIO()
+    root = logging.getLogger()
+    prev_level = root.level
+    prev_handlers = list(root.handlers)
+    try:
+        with patch("agentready.core.logger.get_settings") as settings:
+            settings.return_value.debug = debug
+            configure_logging(stream=buf)
+            assert root.level == level
+            logging.getLogger("agentready.test").info('{"event":"ping","status":200}')
+        record = json.loads(buf.getvalue().splitlines()[-1])
+        assert record["event"] == "ping"
+        assert record["status"] == 200
+        assert record["level"] == "INFO"
+    finally:
+        root.setLevel(prev_level)
+        root.handlers = prev_handlers
     assert get_logger("analyzer").name == "analyzer"
+
+
+def test_require_single_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agentready.core.limits import require_single_worker
+
+    monkeypatch.setenv("WEB_CONCURRENCY", "2")
+    with pytest.raises(RuntimeError, match="REDIS_URL"):
+        require_single_worker(shared_store_configured=False)
+    # Allowed when shared Redis store is configured
+    require_single_worker(shared_store_configured=True)
+    monkeypatch.setenv("WEB_CONCURRENCY", "1")
+    require_single_worker(shared_store_configured=False)
 
 
 def test_fetch_error() -> None:
