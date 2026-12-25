@@ -44,7 +44,8 @@ def test_script_cache_and_render_discovery(
 ) -> None:
     # Trusted inline fixtures work in CI environments without a Chromium sandbox.
     monkeypatch.setattr(
-        "agentready.analyzer.crawler.browser_session", lambda **kw: browser_session()
+        "agentready.evaluation.navigation.browser_session",
+        lambda **kw: browser_session(),
     )
     site.routes.update(
         {
