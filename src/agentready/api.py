@@ -162,6 +162,18 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         configure_logging()
         try:
+            purged = await asyncio.to_thread(
+                storage.purge_expired, engine, config.scan_retention_days
+            )
+            if purged:
+                logger.info(
+                    '{"event":"retention_purge","deleted":%d,"retention_days":%d}',
+                    purged,
+                    config.scan_retention_days,
+                )
+        except SQLAlchemyError:
+            logger.warning("retention_purge_skipped")
+        try:
             yield
         finally:
             for key, worker in workers.items():
