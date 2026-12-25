@@ -3,7 +3,8 @@
 from collections import Counter
 from urllib.parse import urljoin, urlsplit
 
-from bs4 import BeautifulSoup, NavigableString, Tag
+from bs4 import BeautifulSoup, Tag
+from bs4.element import NavigableString
 from bs4.exceptions import ParserRejectedMarkup
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 
@@ -89,10 +90,14 @@ def _advertisements(soup: BeautifulSoup, base: str) -> list[str]:
     """Classify link relations and complete path segments without contacting endpoints."""
     found = set()
     for node in soup.select("link[href],a[href]"):
-        url = _resolve(base, node["href"])
+        url = _resolve(base, _attr(node, "href"))
         if not url:
             continue
-        rel = {word.lower() for word in node.get("rel", [])}
+        rel_val = node.get("rel")
+        rel_tokens = (
+            rel_val if isinstance(rel_val, list) else [rel_val] if rel_val else []
+        )
+        rel = {str(word).lower() for word in rel_tokens}
         segments = set(urlsplit(url).path.lower().split("/"))
         if rel & {"service-desc", "service-doc", "api"} or segments & {
             "api",
@@ -106,6 +111,16 @@ def _advertisements(soup: BeautifulSoup, base: str) -> list[str]:
         if "mcp" in rel or "mcp" in segments:
             found.add("mcp")
     return sorted(found)
+
+
+def _attr(tag: Tag, name: str) -> str | None:
+    """Return a tag attribute as a plain string, ignoring list-valued tokens."""
+    value = tag.get(name)
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return " ".join(str(item) for item in value)
+    return None
 
 
 def _text(tag: Tag) -> str:
@@ -184,7 +199,9 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
         raise HTMLParsingError("Unable to parse HTML.") from None
 
     base_tag = soup.find("base", href=True)
-    base = (_resolve(url, base_tag["href"]) if base_tag else None) or url
+    base = (
+        _resolve(url, _attr(base_tag, "href")) if isinstance(base_tag, Tag) else None
+    ) or url
     description = soup.select_one('meta[name="description" i]')
     canonical = soup.select_one('link[rel~="canonical" i]')
     structured: list[JsonValue] = []
@@ -196,15 +213,17 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
             continue
 
     controls = soup.select('button, input:not([type="hidden"]), select, textarea')
-    labels = {label.get("for") for label in soup.select("label[for]") if _text(label)}
+    labels = {
+        _attr(label, "for") for label in soup.select("label[for]") if _text(label)
+    }
     unnamed = sum(
         not (
-            node.get("aria-label")
-            or node.get("aria-labelledby")
-            or node.get("id") in labels
+            _attr(node, "aria-label")
+            or _attr(node, "aria-labelledby")
+            or _attr(node, "id") in labels
             or node.find_parent("label")
             or (node.name == "button" and _text(node))
-            or (node.get("type") in {"submit", "button"} and node.get("value"))
+            or (_attr(node, "type") in {"submit", "button"} and _attr(node, "value"))
         )
         for node in controls
     )
@@ -217,16 +236,16 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
         dates=[_text(tag) for tag in soup.select("time")],
         scripted=bool(scripts),
         scripts=[
-            target for tag in scripts if (target := _resolve(base, tag.get("src")))
+            target for tag in scripts if (target := _resolve(base, _attr(tag, "src")))
         ][:6],
         unnamed_controls=unnamed,
         control_count=len(controls),
         jsonld_blocks=len(soup.select('script[type="application/ld+json" i]')),
         url=url,
         title=_text(soup.title) if soup.title else None,
-        description=description.get("content") if description else None,
-        language=soup.html.get("lang") if soup.html else None,
-        canonical_url=_resolve(base, canonical.get("href")) if canonical else None,
+        description=_attr(description, "content") if description else None,
+        language=_attr(soup.html, "lang") if soup.html else None,
+        canonical_url=_resolve(base, _attr(canonical, "href")) if canonical else None,
         headings=[
             Heading(level=int(tag.name[1]), text=_text(tag))
             for tag in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"])
@@ -234,26 +253,29 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
         links=[
             Link(url=target, text=_text(tag))
             for tag in soup.find_all(["a", "area"], href=True)
-            if (target := _resolve(base, tag["href"]))
+            if (target := _resolve(base, _attr(tag, "href")))
         ],
         images=[
-            Image(src=_resolve(base, tag.get("src")), alt=tag.get("alt"))
+            Image(src=_resolve(base, _attr(tag, "src")), alt=_attr(tag, "alt"))
             for tag in soup.find_all("img")
         ],
         forms=[
             Form(
-                action=_resolve(base, form["action"]) if form.get("action") else url,
-                method=form.get("method", "get").upper(),
+                action=_resolve(base, _attr(form, "action"))
+                if _attr(form, "action")
+                else url,
+                method=(_attr(form, "method") or "get").upper(),
                 # Never collect submitted values, including hidden fields.
                 fields=[
-                    field["name"]
+                    name
                     for field in form.select("input[name],textarea[name],select[name]")
+                    if (name := _attr(field, "name")) is not None
                 ],
             )
             for form in soup.find_all("form")
         ],
         buttons=[
-            tag.get("aria-label") or _text(tag) or tag.get("value", "")
+            _attr(tag, "aria-label") or _text(tag) or (_attr(tag, "value") or "")
             for tag in soup.select(
                 'button, input[type="submit" i], input[type="button" i], [role="button"]'
             )
