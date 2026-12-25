@@ -156,7 +156,7 @@ def evaluate(
 
     aliases = sum(item.outcome == "redirected" for item in result.urls)
     observed = result.attempted - aliases - len(interstitials)
-    access_unit = "page attempts parsed"
+    access_unit = "page attempts parsed" if observed else "No pages parsed"
     if interstitials:
         access_unit += f" · {len(interstitials)} suspected access screens excluded"
     observe(
