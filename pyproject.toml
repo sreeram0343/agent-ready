@@ -34,7 +34,7 @@ agentready = "agentready.cli:main"
 [project.optional-dependencies]
 dev = [
     "pytest>=8,<10",
-    "ruff>=0.9,<1",
+    "ruff>=0.17.8,<1",
 ]
 
 [tool.pytest.ini_options]
