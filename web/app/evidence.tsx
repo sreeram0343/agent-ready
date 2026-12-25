@@ -67,6 +67,19 @@ const advice: Record<string, string> = {
   content_extraction: "Expose meaningful text in the page body.",
 };
 
+const stopReasons: Record<string, string> = {
+  frontier_exhausted: "Finished all discovered same-origin pages.",
+  page_limit: "Reached configured page budget.",
+  deadline: "Stopped when the scan time limit elapsed.",
+  robots_denied: "Blocked by the site's robots.txt policy.",
+  access_restricted: "Stopped at an authentication screen or bot challenge.",
+  policy_unavailable: "Could not verify the site's robots.txt policy.",
+  rate_limited: "Stopped after the site requested slower crawling.",
+  redirect_blocked: "Stopped after a disallowed cross-origin redirect.",
+  response_size_limit: "Stopped after reaching the response size ceiling.",
+  discovery_size_limit: "Stopped after reaching the URL discovery limit.",
+};
+
 export default function Evidence({
   scan,
   inspect,
@@ -128,8 +141,15 @@ export default function Evidence({
       <div className="mt-5 text-sm">
         <b>
           {scan.score === null ? "Score withheld · " : ""}
-          {words(r.stop_reason ?? "")}
+          {stopReasons[r.stop_reason ?? ""] ?? words(r.stop_reason ?? "")}
         </b>
+        {scan.score === null && (
+          <p className="muted mt-1">
+            A site score requires a recognized site purpose, at least one
+            measurable retrieval task, 40+ characters of extractable body text,
+            and at least 4 measured check categories.
+          </p>
+        )}
         {scan.notice && <p>{scan.notice}</p>}
         {e.limitations.length > 0 && (
           <p className="muted">
