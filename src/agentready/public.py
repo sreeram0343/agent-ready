@@ -411,7 +411,9 @@ def create_public_app(
                     await super().__call__(scope, receive, send)
                 finally:
                     try:
-                        await self.body_iterator.aclose()
+                        aclose = getattr(self.body_iterator, "aclose", None)
+                        if aclose is not None:
+                            await aclose()
                     finally:
                         active.discard(host)
 
