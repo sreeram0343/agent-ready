@@ -114,10 +114,17 @@ commits) and adjust optional limits in `.env.example` (`GEMINI_MODEL`,
   verifies every cited path, rule, and task against deterministic outputs.
 - **Suggestion benchmark:** `python -m agentready.evaluation --suggestions --provider gemini`
   evaluates Gemini against the offline rubric baseline.
-- **Operator API & dashboard:** `GET /ai/status`, `POST /scans/{id}/analyze`,
-  and `POST /scans/{id}/assistant` power the contextual AI Audit & Assistant
-  panel in the authenticated operator dashboard. The public static viewer stays
-  isolated from credentials and LLM routes.
+- **Operator API & dashboard:** `GET /ai/status`, `GET /metrics`,
+  `POST /scans/{id}/analyze`, and `POST /scans/{id}/assistant` power the
+  contextual AI Audit & Assistant panel in the authenticated operator dashboard.
+- **Public scanner trust boundary:** The public Render service holds
+  `GEMINI_API_KEY` server-side (never exposed to Vercel or browser code).
+  `/v1/ai/analyze` and `/v1/ai/assistant` accept only a server-cached `scan_id`
+  paired with an HMAC-SHA256 capability token issued on scan completion (900s
+  TTL, verified via `hmac.compare_digest` before budget reservation). Public
+  `/v1/ai/status` returns only `{"configured", "model"}`. Optional Cloudflare
+  Turnstile (`TURNSTILE_SECRET_KEY`), hashed-IP per-client throttling, and a
+  persistent daily token ceiling (`GEMINI_DAILY_TOKEN_LIMIT`) bound spend.
 - **Graceful fallback & security:** Website text is wrapped in nonce-guarded
   `<untrusted_website_data>` delimiters, screened for prompt-injection markers,
   and scrubbed of secrets. When `GEMINI_API_KEY` is absent or the API fails,
