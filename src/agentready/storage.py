@@ -1,6 +1,6 @@
 """Transactional scan history shared by the API and migration tooling."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -15,6 +15,7 @@ from sqlalchemy import (
     Table,
     Uuid,
     create_engine,
+    delete,
     insert,
     select,
 )
@@ -92,3 +93,11 @@ def ready(engine: Engine) -> None:
     """Verify the migrated schema, including its report column."""
     with engine.connect() as connection:
         connection.execute(select(scans).limit(0))
+
+
+def purge_expired(engine: Engine, retention_days: int) -> int:
+    """Delete scan snapshots older than retention_days and return deleted count."""
+    cutoff = datetime.now(UTC) - timedelta(days=max(1, retention_days))
+    with engine.begin() as connection:
+        result = connection.execute(delete(scans).where(scans.c.created_at < cutoff))
+        return int(result.rowcount or 0)
