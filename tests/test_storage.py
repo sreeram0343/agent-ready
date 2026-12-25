@@ -9,7 +9,14 @@ from alembic.config import Config
 from sqlalchemy import inspect
 
 from agentready.core.config import Settings, get_settings
-from agentready.storage import database, get_scan, history, ready, save_scan
+from agentready.storage import (
+    database,
+    get_scan,
+    history,
+    purge_expired,
+    ready,
+    save_scan,
+)
 
 
 def test_schema_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -40,3 +47,45 @@ def test_schema_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
 def test_requires_database() -> None:
     with pytest.raises(ValueError, match="DATABASE_URL"):
         database(Settings(database_url=None))
+
+
+def test_purge_expired(tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import insert
+
+    from agentready.storage import metadata, scans
+
+    engine = database(
+        Settings(_env_file=None, database_url=f"sqlite:///{tmp_path / 'ret.db'}")
+    )
+    try:
+        metadata.create_all(engine)
+        old_id = uuid4()
+        fresh_id = uuid4()
+        with engine.begin() as conn:
+            conn.execute(
+                insert(scans),
+                [
+                    {
+                        "id": old_id,
+                        "target": "https://old.example/",
+                        "created_at": datetime.now(UTC) - timedelta(days=120),
+                        "score": 50.0,
+                        "report": {"site_score": 50.0},
+                    },
+                    {
+                        "id": fresh_id,
+                        "target": "https://fresh.example/",
+                        "created_at": datetime.now(UTC) - timedelta(days=2),
+                        "score": 80.0,
+                        "report": {"site_score": 80.0},
+                    },
+                ],
+            )
+        deleted = purge_expired(engine, retention_days=90)
+        assert deleted == 1
+        assert get_scan(engine, old_id) is None
+        assert get_scan(engine, fresh_id) is not None
+    finally:
+        engine.dispose()
