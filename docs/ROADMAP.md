@@ -85,7 +85,9 @@ the corresponding need appears.
       controlled multi-step tool loop, and independent grounding verification.
 - [x] Expose authenticated `/ai/status`, `/scans/{id}/analyze`, and
       `/scans/{id}/assistant` endpoints plus CLI `--ai` and `--provider gemini`.
-- [x] Add operator dashboard AI Audit & Assistant UI while keeping the public
-      static viewer isolated from credentials and LLM routes.
+- [x] Add operator dashboard AI Audit & Assistant UI plus capability-gated
+      public viewer AI panel (API key stays strictly server-side on Render).
+- [x] Enforce HMAC scan capability tokens, Turnstile hook, minimal public
+      `/v1/ai/status`, persistent daily token ceiling, and structured JSON logs.
 - [x] Cover accuracy, groundedness, tool allowlist, prompt-injection defense,
       failure modes, and graceful deterministic fallback with automated tests.
