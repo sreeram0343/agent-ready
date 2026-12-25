@@ -616,6 +616,17 @@ async def run_agentic_audit(
                 {"tool": record.tool, "status": record.status, "result": overview}
             )
 
+        # P3-4: pass only compact, deduplicated structured evidence at synthesis time
+        # instead of repeating the full multi-turn conversation history quadratically.
+        compact_evidence: list[dict[str, Any]] = []
+        seen_tools: set[tuple[str, str]] = set()
+        for entry in evidence_log[-12:]:
+            sig = (str(entry.get("tool", "")), str(entry.get("arguments", {})))
+            if sig in seen_tools:
+                continue
+            seen_tools.add(sig)
+            compact_evidence.append(entry)
+
         synthesis_prompt = (
             "Using ONLY the verified tool outputs below, produce the structured "
             "AI-agent readiness audit JSON. Never fabricate paths, rules, checks, "
@@ -627,7 +638,7 @@ async def run_agentic_audit(
                     "valid_paths": sorted(ctx.valid_paths)[:40],
                     "valid_rules": sorted(ctx.valid_rules),
                     "valid_categories": sorted(ctx.valid_categories),
-                    "evidence": evidence_log,
+                    "evidence": compact_evidence,
                 },
                 nonce=ctx.nonce,
             )
