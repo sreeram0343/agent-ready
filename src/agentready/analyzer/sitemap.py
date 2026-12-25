@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Iterable
 from urllib.parse import urljoin
 
 import httpx
-from lxml import etree
+from lxml import etree  # type: ignore[attr-defined]
 
 from agentready.analyzer.fetcher import Fetcher, RequestPolicy
 from agentready.analyzer.validator import validate_url
