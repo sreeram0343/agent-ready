@@ -51,13 +51,21 @@ def _public(address: str) -> bool:
 
 
 class PublicTransport(httpx.AsyncHTTPTransport):
-    """Resolve at the transport boundary and pin the actual TCP destination."""
+    """Resolve at the transport boundary and pin TCP connections per (ip, sni)."""
 
     def __init__(self) -> None:
-        # An IP alone cannot identify the TLS origin for connection reuse.
+        # P3-3: keep-alive pools are scoped strictly to (resolved_ip, sni_host)
+        # so connections are never reused across mismatched TLS origins or IPs.
         super().__init__(
             trust_env=False, limits=httpx.Limits(max_keepalive_connections=0)
         )
+        self._scoped_pools: dict[tuple[str, str], httpx.AsyncHTTPTransport] = {}
+
+    async def aclose(self) -> None:
+        for pool in self._scoped_pools.values():
+            await pool.aclose()
+        self._scoped_pools.clear()
+        await super().aclose()
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         """Check all answers before sending any bytes, even on redirects."""
@@ -70,7 +78,7 @@ class PublicTransport(httpx.AsyncHTTPTransport):
                 url.port or (443 if url.scheme == "https" else 80),
                 type=socket.SOCK_STREAM,
             )
-        addresses = [entry[4][0] for entry in answers]
+        addresses: list[str] = [str(entry[4][0]) for entry in answers]
         if not addresses or not all(map(_public, addresses)):
             raise WebsiteFetchError("Restricted network destination.")
         # Keep the HTTP Host header and TLS certificate check on the original name.
@@ -83,7 +91,15 @@ class PublicTransport(httpx.AsyncHTTPTransport):
             stream=request.stream,
             extensions={**request.extensions, "sni_hostname": host},
         )
-        return await super().handle_async_request(pinned)
+        scope_key = (target, host)
+        pool = self._scoped_pools.get(scope_key)
+        if pool is None:
+            pool = httpx.AsyncHTTPTransport(
+                trust_env=False,
+                limits=httpx.Limits(max_connections=4, max_keepalive_connections=2),
+            )
+            self._scoped_pools[scope_key] = pool
+        return await pool.handle_async_request(pinned)
 
 
 @dataclass(frozen=True)
@@ -99,7 +115,8 @@ async def _body(response: httpx.Response, limit: int) -> bytes:
     """Bound memory even when the server omits Content-Length."""
     if response.headers.get("content-encoding", "identity").lower() != "identity":
         raise WebsiteFetchError("Unexpected content encoding.")
-    if int(response.headers.get("content-length", "0")) > limit:
+    cl_raw = response.headers.get("content-length", "").strip()
+    if cl_raw.isascii() and cl_raw.isdecimal() and int(cl_raw) > limit:
         raise WebsiteFetchError("Response too large.")
     data = bytearray()
     async for chunk in response.aiter_bytes():
