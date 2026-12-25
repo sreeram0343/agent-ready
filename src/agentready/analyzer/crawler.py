@@ -3,16 +3,15 @@
 import asyncio
 from collections import deque
 from collections.abc import Callable
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from playwright.async_api import Error as BrowserError
 from protego import Protego
 from pydantic import BaseModel, Field, computed_field
 
 from agentready.analyzer.fetcher import USER_AGENT, Document, Fetcher
 from agentready.analyzer.parser import Page, parse_html
-from agentready.analyzer.render import replay
 from agentready.analyzer.sitemap import sitemap_pages
 from agentready.analyzer.validator import validate_url
 from agentready.core.exceptions import (
@@ -21,7 +20,6 @@ from agentready.core.exceptions import (
     WebsiteTimeoutError,
 )
 from agentready.core.logger import get_logger
-from agentready.evaluation.navigation import browser_session
 from agentready.evaluation.retrieval import restricted
 
 logger = get_logger(__name__)
@@ -189,13 +187,28 @@ async def crawl(
     assets: dict[str, bytes] = {}
     snapshots: dict[str, str] = {}
     render_budget = settings.render_pages
+    # P3-2: lazily launch at most one sandboxed browser instance per crawl.
+    browser_cm: Any = None
+    shared_browser: Any = None
+    # P3-10: bound concurrent in-flight response memory upfront based on max_response_bytes.
+    mem_slots = max(
+        1,
+        min(
+            settings.max_concurrency, 16_000_000 // max(1, settings.max_response_bytes)
+        ),
+    )
+    fetch_sem = asyncio.Semaphore(mem_slots)
 
     async def render(doc: Document, page: Page) -> Page:
-        nonlocal render_budget
+        nonlocal render_budget, browser_cm, shared_browser
         if not page.scripted or not render_budget:
             return page
         render_budget -= 1
         try:
+            # P3-1: import Playwright helpers lazily only when rendering is enabled.
+            from agentready.analyzer.render import replay
+            from agentready.evaluation.navigation import browser_session
+
             selected = {}
             for script in page.scripts:
                 if script not in assets:
@@ -213,19 +226,25 @@ async def crawl(
                             return page
                         continue
                 selected[script] = assets[script]
-            async with browser_session(sandbox=True) as browser:
-                rendered = await replay(
-                    browser, doc, selected, settings.max_response_bytes
-                )
+            if shared_browser is None:
+                browser_cm = browser_session(sandbox=True)
+                shared_browser = await browser_cm.__aenter__()
+            rendered = await replay(
+                shared_browser, doc, selected, settings.max_response_bytes
+            )
             rendered.static_chars = sum(map(len, page.passages))
             rendered.scripted = True
             if not rendered.passages and page.passages:
                 report.warnings.append("empty_render")
                 return page
             return rendered
-        except (BrowserError, AgentReadyError, TimeoutError, ValueError):
-            report.warnings.append("render_unavailable")
-            return page
+        except Exception as exc:
+            if type(exc).__name__ == "Error" or isinstance(
+                exc, (AgentReadyError, TimeoutError, ValueError)
+            ):
+                report.warnings.append("render_unavailable")
+                return page
+            raise
 
     async def visit(url: str) -> Page | Failure | None:
         nonlocal remaining_bytes
@@ -244,20 +263,21 @@ async def crawl(
             return True
 
         try:
-            try:
-                doc = await fetcher.fetch(url, allowed=permit)
-            except WebsiteFetchError as exc:
-                if back_off(exc) or not (
-                    isinstance(exc, WebsiteTimeoutError)
-                    or exc.status_code in {502, 503, 504}
-                ):
-                    raise
-                # One retry inside the original attempt, with fresh DNS and robots checks.
-                await asyncio.sleep(0.25)
-                if report.stop_reason != "frontier_exhausted":
-                    raise
-                report.retries += 1
-                doc = await fetcher.fetch(url, allowed=permit)
+            async with fetch_sem:
+                try:
+                    doc = await fetcher.fetch(url, allowed=permit)
+                except WebsiteFetchError as exc:
+                    if back_off(exc) or not (
+                        isinstance(exc, WebsiteTimeoutError)
+                        or exc.status_code in {502, 503, 504}
+                    ):
+                        raise
+                    # One retry inside the original attempt, with fresh DNS and robots checks.
+                    await asyncio.sleep(0.25)
+                    if report.stop_reason != "frontier_exhausted":
+                        raise
+                    report.retries += 1
+                    doc = await fetcher.fetch(url, allowed=permit)
             remaining_bytes -= len(doc.body)
             if progress:
                 progress("downloaded")
@@ -429,6 +449,9 @@ async def crawl(
                     )
     except TimeoutError:
         report.stop_reason = "deadline"
+    finally:
+        if browser_cm is not None:
+            await browser_cm.__aexit__(None, None, None)
     report.urls = list(candidates.values())
     report.elapsed_ms = round((clock() - started) * 1000)
     for item in report.urls:
