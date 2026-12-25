@@ -14,9 +14,16 @@ function PrintReport({ scan }: { scan: Scan }) {
       <h1>{scan.target}</h1>
       <h2>
         {scan.score == null
-          ? "Score withheld"
+          ? "Score withheld (insufficient evidence)"
           : "Readiness " + scan.score + " / 100"}
       </h2>
+      {scan.score == null && (
+        <p>
+          A site score requires a recognized site purpose, at least one
+          measurable retrieval task, 40+ characters of extractable text, and at
+          least 4 measured check categories.
+        </p>
+      )}
       <p>
         {r.pages.length} analyzed · {r.attempted} attempted · {r.failed} failed
         · {r.blocked} blocked
