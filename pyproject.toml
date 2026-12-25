@@ -48,6 +48,11 @@ src = ["src"]
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
 
+[tool.pyright]
+pythonVersion = "3.13"
+typeCheckingMode = "basic"
+include = ["src"]
+
 # Tell setuptools that our Python packages live inside src.
 [tool.setuptools]
 package-dir = {"" = "src"}
