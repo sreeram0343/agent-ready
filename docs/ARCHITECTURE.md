@@ -123,15 +123,26 @@ and attaches SHA-384 integrity hashes to both assets. See the
 ## Public scanning
 
 The browser posts an approved URL directly to the Render FastAPI factory
-in `agentready.public`. Its only other route is a liveness check. The
-operator stack, bearer tokens, storage, browser automation and model providers
-stay outside this request path. The shared crawler emits policy, download and
-parse events into a per-request async queue. Send JSON with a single `url`
-field to `POST /v1/analyze` from an allowed origin. The response carries
+in `agentready.public`. Operator routes (`/scans`, `/jobs`, `/docs`) remain
+disabled (`404`). The public service holds `GEMINI_API_KEY` server-side (never
+in Vercel or browser code) and protects Gemini usage with:
+
+- Optional Cloudflare Turnstile verification (`TURNSTILE_SECRET_KEY`) on
+  `POST /v1/analyze` before crawling begins.
+- Short-lived HMAC-SHA256 scan capability tokens (900s TTL, issued only on scan
+  completion and checked with `hmac.compare_digest` before reserving AI budget).
+- Strict `extra="forbid"` schemas rejecting free-form report payloads on
+  `POST /v1/ai/analyze` and `POST /v1/ai/assistant`.
+- Minimal `GET /v1/ai/status` returning only `{"configured", "model"}`.
+- Per-client hashed-IP rate limits alongside global budgets and a persistent
+  daily token ceiling (`GEMINI_DAILY_TOKEN_LIMIT`) with kill switch (`GEMINI_ENABLED`).
+
+Send JSON with a single `url` (and optional `turnstile_token`) field to
+`POST /v1/analyze` from an allowed origin. The response carries
 `X-Request-ID` and newline-delimited JSON. Read each `stage` through scoring,
 classification, task checks and verification. Terminal `complete` includes a
-scan with nullable score. Terminal `error` can include a partial scan and
-message even on HTTP 200. Respect HTTP 429 and Retry-After.
+scan with nullable score and `ai_token`. Terminal `error` can include a partial
+scan and message even on HTTP 200. Respect HTTP 429 and Retry-After.
 Closing the stream cancels the crawl. The client decodes UTF-8 across chunks,
 buffers incomplete lines and never substitutes a sample for a failed scan.
 
