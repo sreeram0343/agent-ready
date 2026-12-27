@@ -48,7 +48,9 @@ from agentready.llm import (
     AssistantRequest,
     AssistantResponse,
     GeminiClient,
+    GeneratedFixes,
     answer_dashboard_question,
+    generate_fixes,
     run_agentic_audit,
 )
 
@@ -321,6 +323,8 @@ def create_public_app(
     active: set[str] = set()
     active_ai = 0
     scan_cache: OrderedDict[str, _ScanCacheEntry] = OrderedDict()
+    # Bounded in-memory store for shareable permalinks when stateless [F5].
+    share_cache: OrderedDict[str, tuple[float, dict[str, object]]] = OrderedDict()
 
     def cache_scan(
         scan_id: str, target: str, report: Report, crawl_report: CrawlReport
@@ -610,5 +614,79 @@ def create_public_app(
             return result
         finally:
             active_ai -= 1
+
+    @app.post("/v1/ai/fixes")
+    async def ai_fixes(request: Request) -> GeneratedFixes:
+        nonlocal active_ai
+        if request.headers.get("origin") not in origins:
+            raise HTTPException(403, "Origin not allowed.")
+        ckey = client_key(request)
+        reserve_client(per_client_requests, ckey)
+        reserve(requests)
+        raw = await read_json_body(request, max_bytes=MAX_AI_BODY)
+        try:
+            payload = PublicAIAnalyzeRequest.model_validate_json(raw)
+        except ValidationError:
+            raise HTTPException(422, "Invalid fix generation request.") from None
+        if not verify_ai_token(payload.scan_id, payload.ai_token):
+            raise HTTPException(403, "Invalid or expired scan capability token.")
+        target, report, _ = resolve_cached_scan(payload.scan_id)
+        if active_ai >= 2:
+            raise HTTPException(429, "AI analyzer busy.", headers={"Retry-After": "10"})
+        reserve_client(per_client_ai, ckey)
+        reserve(ai_budget)
+        active_ai += 1
+        try:
+            return await generate_fixes(report, llm, target=target)
+        finally:
+            active_ai -= 1
+
+    @app.post("/v1/reports", status_code=201)
+    async def create_share(request: Request) -> dict[str, object]:
+        """Store a sanitized cached scan snapshot under an unguessable permalink [F5]."""
+        if request.headers.get("origin") not in origins:
+            raise HTTPException(403, "Origin not allowed.")
+        ckey = client_key(request)
+        reserve_client(per_client_requests, ckey)
+        reserve(requests)
+        raw = await read_json_body(request, max_bytes=MAX_AI_BODY)
+        try:
+            payload = PublicAIAnalyzeRequest.model_validate_json(raw)
+        except ValidationError:
+            raise HTTPException(422, "Invalid share request.") from None
+        if not verify_ai_token(payload.scan_id, payload.ai_token):
+            raise HTTPException(403, "Invalid or expired scan capability token.")
+        target, report, _ = resolve_cached_scan(payload.scan_id)
+        share_id = secrets.token_urlsafe(18)
+        snapshot: dict[str, object] = {
+            "id": share_id,
+            "target": target.partition("?")[0],
+            "created_at": datetime.now(UTC).isoformat(),
+            "score": report.site_score,
+            "report": report.model_dump(mode="json"),
+        }
+        ttl = 30 * 86_400
+        share_cache[share_id] = (monotonic() + ttl, snapshot)
+        share_cache.move_to_end(share_id)
+        while len(share_cache) > 64:
+            share_cache.popitem(last=False)
+        return {"id": share_id, "ttl_days": 30, "url_path": f"/v1/reports/{share_id}"}
+
+    @app.get("/v1/reports/{share_id}")
+    async def get_share(share_id: str, request: Request) -> dict[str, object]:
+        """Return an unexpired sanitized report permalink [F5]."""
+        origin_header = request.headers.get("origin")
+        if origin_header is not None and origin_header not in origins:
+            raise HTTPException(403, "Origin not allowed.")
+        reserve_client(per_client_requests, client_key(request))
+        reserve(requests)
+        entry = share_cache.get(share_id)
+        if entry is None:
+            raise HTTPException(404, "Report not found or expired.")
+        expires_at, snapshot = entry
+        if expires_at <= monotonic():
+            del share_cache[share_id]
+            raise HTTPException(404, "Report not found or expired.")
+        return snapshot
 
     return app
