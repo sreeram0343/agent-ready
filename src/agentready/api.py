@@ -41,7 +41,9 @@ from agentready.llm import (
     AssistantRequest,
     AssistantResponse,
     GeminiClient,
+    GeneratedFixes,
     answer_dashboard_question,
+    generate_fixes,
     run_agentic_audit,
 )
 
@@ -321,6 +323,35 @@ def create_app(
     def ai_status() -> dict[str, object]:
         return llm.status()
 
+    @app.get("/ai/usage")
+    def ai_usage(days: int = Query(30, ge=1, le=365)) -> dict[str, object]:
+        """Return persisted daily per-route LLM spend ledger [F7]."""
+        try:
+            rows = storage.daily_llm_summary(engine, days=days)
+        except SQLAlchemyError:
+            rows = []
+        return {
+            "days": days,
+            "daily_token_limit": llm.daily_budget.limit,
+            "daily_tokens_used": llm.daily_budget.used(),
+            "gemini_enabled": llm.enabled,
+            "ledger": rows,
+        }
+
+    def _persist_usage(route: str, stats: object) -> None:
+        try:
+            storage.record_llm_usage(
+                engine,
+                route,
+                requests=int(getattr(stats, "requests", 0)),
+                prompt_tokens=int(getattr(stats, "prompt_tokens", 0)),
+                output_tokens=int(getattr(stats, "output_tokens", 0)),
+                total_tokens=int(getattr(stats, "total_tokens", 0)),
+                estimated_cost_usd=float(getattr(stats, "estimated_cost_usd", 0.0)),
+            )
+        except SQLAlchemyError:
+            logger.warning("usage_ledger_write_skipped")
+
     @app.get("/metrics")
     def metrics() -> dict[str, object]:
         """Minimal operator telemetry snapshot for monitoring and spend alerts."""
@@ -339,22 +370,34 @@ def create_app(
     async def analyze_scan(key: UUID) -> AgenticAuditResult:
         """Run Gemini reasoning over an immutable stored scan snapshot."""
         snapshot = await asyncio.to_thread(detail, key)
-        return await run_agentic_audit(
+        result = await run_agentic_audit(
             snapshot.report,
             llm,
             target=snapshot.target,
         )
+        await asyncio.to_thread(_persist_usage, "analyze", result.usage)
+        return result
 
     @app.post("/scans/{key}/assistant")
     async def assist_scan(key: UUID, payload: AssistantRequest) -> AssistantResponse:
         """Answer a contextual operator question grounded in one stored scan."""
         snapshot = await asyncio.to_thread(detail, key)
-        return await answer_dashboard_question(
+        result = await answer_dashboard_question(
             snapshot.report,
             payload,
             llm,
             target=snapshot.target,
         )
+        await asyncio.to_thread(_persist_usage, "assistant", result.usage)
+        return result
+
+    @app.post("/scans/{key}/fixes")
+    async def fixes_for_scan(key: UUID) -> GeneratedFixes:
+        """Generate grounded llms.txt, JSON-LD and meta-tag snippets [F4]."""
+        snapshot = await asyncio.to_thread(detail, key)
+        result = await generate_fixes(snapshot.report, llm, target=snapshot.target)
+        await asyncio.to_thread(_persist_usage, "fixes", result.usage)
+        return result
 
     def validated(payload: ScanRequest) -> tuple[str, int | None]:
         try:
