@@ -19,6 +19,7 @@ from agentready.llm.assistant import (
 )
 from agentready.llm.cache import ResponseCache, build_cache_key
 from agentready.llm.client import GeminiClient, GeminiSuggestionProvider
+from agentready.llm.fixes import GeneratedFixes, MetaFixSnippet, generate_fixes
 from agentready.llm.pricing import UsageStats, estimate_cost_usd, lookup_pricing
 from agentready.llm.security import (
     InjectionSignal,
@@ -44,8 +45,10 @@ __all__ = [
     "AuditToolContext",
     "GeminiClient",
     "GeminiSuggestionProvider",
+    "GeneratedFixes",
     "GroundednessReport",
     "InjectionSignal",
+    "MetaFixSnippet",
     "ResponseCache",
     "SimulationStep",
     "TaskAssessment",
@@ -58,6 +61,7 @@ __all__ = [
     "detect_prompt_injection",
     "estimate_cost_usd",
     "execute_tool",
+    "generate_fixes",
     "lookup_pricing",
     "run_agentic_audit",
     "sanitize_untrusted_text",
