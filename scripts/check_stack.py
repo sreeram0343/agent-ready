@@ -89,7 +89,24 @@ def verify() -> None:
                 assert result.status_code == status
             assert result.json()["id"] == key
             logs = compose("logs", "api")
-            assert "route=/scans/{key} status=200" in logs
+            # Parse structured JSON log entries emitted by core.logger._JsonFormatter.
+            seen_scan_detail = False
+            for line in logs.splitlines():
+                start = line.find("{")
+                if start < 0:
+                    continue
+                try:
+                    record = json.loads(line[start:])
+                except ValueError:
+                    continue
+                if (
+                    isinstance(record, dict)
+                    and record.get("route") == "/scans/{key}"
+                    and record.get("status") == 200
+                ):
+                    seen_scan_detail = True
+                    break
+            assert seen_scan_detail, "Expected structured JSON log for GET /scans/{key}"
             assert token not in logs
             print("Configuration rollback, data retention and request logs passed")
     finally:
