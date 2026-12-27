@@ -10,6 +10,9 @@ permissions:
 
 jobs:
   python:
+    concurrency:
+      group: verify-python-${{ matrix.python }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -41,6 +44,9 @@ jobs:
           git diff --exit-code -- web/app/demo.json
 
   web:
+    concurrency:
+      group: verify-web-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -64,6 +70,9 @@ jobs:
       - run: npm run build
 
   deployment:
+    concurrency:
+      group: verify-deployment-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -86,6 +95,9 @@ jobs:
         run: python scripts/check_stack.py
 
   viewer:
+    concurrency:
+      group: verify-viewer-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
