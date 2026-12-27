@@ -78,7 +78,14 @@ async function forward(request: Request) {
     const headers = new Headers({ "Cache-Control": "no-store" });
     const retry = response.headers.get("retry-after");
     if (retry && /^\d+$/.test(retry)) headers.set("Retry-After", retry);
-    return Response.json(await response.json(), {
+    const text = await response.text();
+    let payload: unknown;
+    try {
+      payload = text ? JSON.parse(text) : {};
+    } catch {
+      payload = { detail: response.ok ? "Invalid upstream response." : "Upstream error." };
+    }
+    return Response.json(payload, {
       status: response.status,
       headers,
     });
