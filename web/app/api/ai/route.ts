@@ -65,15 +65,24 @@ async function forward(request: Request) {
   if (!origin) return reject(502, "Invalid service configuration.");
 
   if (request.method === "GET") {
+    const mode = params.get("mode");
+    const targetPath = mode === "usage" ? "/ai/usage" : "/ai/status";
     try {
-      const response = await fetch(origin + "/ai/status", {
+      const response = await fetch(origin + targetPath, {
         method: "GET",
         redirect: "error",
         cache: "no-store",
         headers: { Authorization: token },
         signal: AbortSignal.timeout(15000),
       });
-      return Response.json(await response.json(), {
+      const text = await response.text();
+      let payload: unknown;
+      try {
+        payload = text ? JSON.parse(text) : {};
+      } catch {
+        payload = { detail: "Upstream error." };
+      }
+      return Response.json(payload, {
         status: response.status,
         headers: { "Cache-Control": "no-store" },
       });
@@ -85,7 +94,7 @@ async function forward(request: Request) {
   const id = params.get("id");
   const mode = params.get("mode");
   if (!id || !uuidPattern.test(id)) return reject(400, "Invalid scan.");
-  if (mode !== "analyze" && mode !== "assistant")
+  if (mode !== "analyze" && mode !== "assistant" && mode !== "fixes")
     return reject(400, "Invalid AI mode.");
   if (
     request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
@@ -102,13 +111,20 @@ async function forward(request: Request) {
       redirect: "error",
       cache: "no-store",
       headers: { Authorization: token, "Content-Type": "application/json" },
-      body: mode === "analyze" ? "{}" : body || "{}",
+      body: mode === "assistant" ? body || "{}" : "{}",
       signal: AbortSignal.timeout(90000),
     });
     const headers = new Headers({ "Cache-Control": "no-store" });
     const retry = response.headers.get("retry-after");
     if (retry && /^\d+$/.test(retry)) headers.set("Retry-After", retry);
-    return Response.json(await response.json(), {
+    const text = await response.text();
+    let payload: unknown;
+    try {
+      payload = text ? JSON.parse(text) : {};
+    } catch {
+      payload = { detail: response.ok ? "Invalid upstream response." : "Upstream error." };
+    }
+    return Response.json(payload, {
       status: response.status,
       headers,
     });
