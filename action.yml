@@ -1,0 +1,40 @@
+name: "AgentReady PR Gate"
+description: "Evaluate a preview URL for AI-agent readiness and fail on score regressions."
+inputs:
+  url:
+    description: "Public HTTP(S) URL to evaluate"
+    required: true
+  max-pages:
+    description: "Attempt budget (1-100 or unlimited)"
+    required: false
+    default: "10"
+  baseline-report:
+    description: "Optional path to a baseline CLI JSON report"
+    required: false
+    default: ""
+  min-score:
+    description: "Fail if site score is withheld or below this value"
+    required: false
+    default: ""
+  max-drop:
+    description: "Fail if site score drops more than this many points vs baseline"
+    required: false
+    default: "5"
+runs:
+  using: "composite"
+  steps:
+    - name: Run AgentReady CLI scan
+      shell: bash
+      run: |
+        python -m agentready "${{ inputs.url }}" --max-pages "${{ inputs.max-pages }}" --json > agentready-current.json
+    - name: Compare against baseline and gate PR
+      shell: bash
+      run: |
+        ARGS=(agentready-current.json --max-drop "${{ inputs.max-drop }}")
+        if [ -n "${{ inputs.baseline-report }}" ]; then
+          ARGS+=(--baseline "${{ inputs.baseline-report }}")
+        fi
+        if [ -n "${{ inputs.min-score }}" ]; then
+          ARGS+=(--min-score "${{ inputs.min-score }}")
+        fi
+        python "${{ github.action_path }}/scripts/compare_reports.py" "${ARGS[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
