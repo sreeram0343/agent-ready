@@ -141,7 +141,7 @@ def create_app(
 ) -> FastAPI:
     """Create one connection pool per application process."""
     config = settings or get_settings()
-    require_single_worker(shared_store_configured=config.redis_url is not None)
+    require_single_worker(shared_store_configured=False)
     production = config.environment == "production"
     if production and config.debug:
         raise ValueError("Disable DEBUG in production.")

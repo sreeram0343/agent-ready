@@ -49,7 +49,8 @@ class Settings(BaseSettings):
     check_llms: bool = False
 
     # Google Gemini API settings (server-side only; never exposed to clients)
-    gemini_enabled: bool = True
+    gemini_enabled: bool = False
+    gemini_per_scan_limit: int = Field(default=3, ge=1, le=10)
     gemini_api_key: SecretStr | None = None
     gemini_model: str = Field(default="gemini-2.5-flash", min_length=1, max_length=128)
     gemini_timeout_seconds: float = Field(default=30.0, gt=0, le=180)

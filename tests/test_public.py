@@ -275,7 +275,10 @@ async def test_public_ai_origin_isolation_and_validation(site: "Site") -> None:
         assert "x-request-id" in status_resp.headers
 
 
-async def test_public_ai_cached_crawl_and_assistant(site: "Site") -> None:
+@pytest.mark.parametrize("per_scan", [True, False])
+async def test_public_ai_cached_crawl_and_assistant(
+    site: "Site", per_scan: bool
+) -> None:
     from pydantic import BaseModel, SecretStr
 
     from agentready.llm import GeminiClient
@@ -341,8 +344,10 @@ async def test_public_ai_cached_crawl_and_assistant(site: "Site") -> None:
     cfg = Settings(
         _env_file=None,
         public_origins=ORIGIN,
+        gemini_enabled=True,
         gemini_api_key=SecretStr("AIzaSyFakeUnitTestKeyDoNotExpose00000"),
-        scans_per_minute=2,
+        scans_per_minute=6 if per_scan else 2,
+        gemini_per_scan_limit=2 if per_scan else 3,
         gemini_requests_per_minute=30,
     )
     backend = FakeBackend(
@@ -386,6 +391,14 @@ async def test_public_ai_cached_crawl_and_assistant(site: "Site") -> None:
         )
         assert tampered.status_code == 403
 
+        for key, value in (
+            ("scan_id", "another"),
+            ("ai_token", "1.analyze.dead"),
+            ("ai_token", ai_token + "\u00e9"),
+        ):
+            data = {"scan_id": scan["id"], "ai_token": ai_token}
+            data[key] = value
+            assert (await session.post("/v1/ai/analyze", json=data)).status_code == 403
         # P3-5: configured public status still exposes zero telemetry
         st = await session.get("/v1/ai/status")
         assert set(st.json().keys()) == {"configured", "model"}
@@ -416,12 +429,15 @@ async def test_public_ai_cached_crawl_and_assistant(site: "Site") -> None:
         assert assist_data["cited_checks"] == ["accessibility"]
         assert assist_data["rejected_citations"] == 2
 
-        # Third AI request exceeds scans_per_minute=2
+        # A lifetime allowance cannot be renewed by waiting on the same scan.
         limited = await session.post(
             "/v1/ai/analyze", json={"scan_id": scan["id"], "ai_token": ai_token}
         )
         assert limited.status_code == 429
-        assert "retry-after" in limited.headers
+        if per_scan:
+            assert "Scan allowance" in limited.json()["detail"]
+        else:
+            assert "retry-after" in limited.headers
 
 
 async def test_public_turnstile_verification(site: "Site") -> None:
@@ -452,3 +468,30 @@ async def test_public_turnstile_verification(site: "Site") -> None:
         )
         assert ok.status_code == 200
         assert seen == ["bad-token", "good-token"]
+
+
+async def test_production_gate(site: "Site") -> None:
+    site.routes["/"] = "<h1>Guide</h1>"
+    app = create_public_app(
+        Settings(
+            environment="production",
+            public_origins=ORIGIN,
+            gemini_enabled=True,
+            database_url=None,
+        )
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="https://test",
+        headers={"Origin": ORIGIN},
+    ) as session:
+        assert not (await session.get("/v1/ai/status")).json()["configured"]
+        scan = json.loads(
+            (await session.post("/v1/analyze", json=TARGET)).text.splitlines()[-1]
+        )["scan"]
+        assert "ai_token" not in scan
+        for op in ("analyze", "assistant", "fixes"):
+            data = {"scan_id": scan["id"]}
+            if op == "assistant":
+                data["question"] = "Why?"
+            assert (await session.post("/v1/ai/" + op, json=data)).status_code == 422

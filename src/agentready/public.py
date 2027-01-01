@@ -6,7 +6,6 @@ HMAC-SHA256 capability token issued at scan completion.
 """
 
 import asyncio
-import hashlib
 import hmac
 import json
 import secrets
@@ -37,7 +36,6 @@ from agentready.core.limits import (
     DailyTokenBudget,
     InMemoryDailyBudget,
     KeyedBudget,
-    SQLDailyBudget,
     hash_client_key,
     require_single_worker,
 )
@@ -79,7 +77,7 @@ class PublicAIAssistantRequest(BaseModel, extra="forbid"):
 
 
 class _ScanCacheEntry:
-    __slots__ = ("expires_at", "target", "report", "crawl_report")
+    __slots__ = ("expires_at", "target", "report", "crawl_report", "uses")
 
     def __init__(
         self,
@@ -90,6 +88,7 @@ class _ScanCacheEntry:
         ttl_seconds: int = _CACHE_TTL_SECONDS,
     ) -> None:
         self.expires_at = monotonic() + ttl_seconds
+        self.uses = 0
         self.target = target
         self.report = report
         self.crawl_report = crawl_report
@@ -203,7 +202,7 @@ def create_public_app(
 ) -> FastAPI:
     """Use a single worker with fixed ceilings and capability-gated AI endpoints."""
     config = settings or get_settings()
-    require_single_worker(shared_store_configured=config.redis_url is not None)
+    require_single_worker(shared_store_configured=False)
     origins = [
         item.strip() for item in config.public_origins.split(",") if item.strip()
     ]
@@ -275,41 +274,37 @@ def create_public_app(
         else ""
     )
 
+    # Public provider traffic is locked until an approved release. Only offline
+    # dependency-injected clients can exercise this contract outside production.
+    offline = gemini_client is not None and config.environment != "production"
+    scope = "analyze,assistant,fixes,share" if offline else "share"
+
     def issue_ai_token(scan_id: str) -> str:
         exp = int(time()) + _CACHE_TTL_SECONDS
-        sig = hmac.new(
-            signing_key, f"{scan_id}:{exp}".encode(), hashlib.sha256
-        ).hexdigest()
-        return f"{exp}.{sig}"
+        data = f"v1:{scan_id}:{exp}:{scope}".encode()
+        return f"{exp}.{scope}." + hmac.digest(signing_key, data, "sha256").hex()
 
-    def verify_ai_token(scan_id: str, token: str) -> bool:
-        parts = token.split(".", 1)
-        if len(parts) != 2 or not parts[0].isascii() or not parts[0].isdecimal():
+    def verify_ai_token(scan_id: str, token: str, operation: str) -> bool:
+        parts = token.split(".")
+        if len(parts) != 3 or not token.isascii():
             return False
-        exp = int(parts[0])
-        if exp < int(time()):
+        expiry, allowed, signature = parts
+        if not expiry.isdecimal() or int(expiry) <= int(time()):
             return False
-        expected = hmac.new(
-            signing_key, f"{scan_id}:{exp}".encode(), hashlib.sha256
-        ).hexdigest()
-        return hmac.compare_digest(parts[1], expected)
+        data = f"v1:{scan_id}:{expiry}:{allowed}".encode()
+        expected = hmac.digest(signing_key, data, "sha256").hex()
+        return (
+            hmac.compare_digest(signature, expected)
+            and allowed == scope
+            and operation in allowed.split(",")
+        )
 
     def client_key(request: Request) -> str:
         host = request.client.host if request.client else "unknown"
         return hash_client_key(host)
 
-    # Resolve persistent daily budget when DATABASE_URL is provided; else in-memory.
-    resolved_daily: DailyTokenBudget
-    if daily_budget is not None:
-        resolved_daily = daily_budget
-    elif config.database_url is not None:
-        from agentready import storage
-
-        resolved_daily = SQLDailyBudget(
-            storage.database(config), config.gemini_daily_token_limit
-        )
-    else:
-        resolved_daily = InMemoryDailyBudget(config.gemini_daily_token_limit)
+    # Do not open a production quota store for a disabled integration.
+    resolved_daily = daily_budget or InMemoryDailyBudget(0)
 
     requests = Budget(60)
     per_client_requests = KeyedBudget(20)
@@ -364,6 +359,17 @@ def create_public_app(
                 429, "Client limit reached.", headers={"Retry-After": str(retry)}
             )
 
+    def reserve_ai(ckey: str, scan_id: str) -> None:
+        reserve_client(per_client_ai, ckey)
+        reserve(ai_budget)
+        entry = scan_cache[scan_id]
+        if entry.uses >= config.gemini_per_scan_limit:
+            raise HTTPException(
+                429,
+                "Scan allowance reached. Your deterministic report remains available.",
+            )
+        entry.uses += 1
+
     @app.get("/health/live")
     async def live() -> dict[str, str]:
         return {"status": "ok"}
@@ -375,7 +381,7 @@ def create_public_app(
             raise HTTPException(403, "Origin not allowed.")
         reserve_client(per_client_requests, client_key(request))
         reserve(requests)
-        return llm.public_status()
+        return llm.public_status() if offline else {"configured": False, "model": None}
 
     @app.post("/v1/analyze")
     async def analyze(request: Request) -> StreamingResponse:
@@ -453,7 +459,7 @@ def create_public_app(
                         emit("scoring")
                         report = await asyncio.to_thread(summarize, result, progress)
                         ai_token: str | None = None
-                        if result.pages:
+                        if result.pages and config.environment != "production":
                             cache_scan(scan_id, url, report, result)
                             ai_token = issue_ai_token(scan_id)
                         # A fast worker may finish before its future is awaited.
@@ -543,13 +549,12 @@ def create_public_app(
         except ValidationError:
             raise HTTPException(422, "Invalid AI analysis request.") from None
         # Verify capability token BEFORE reserving AI budget or active slots.
-        if not verify_ai_token(payload.scan_id, payload.ai_token):
+        if not verify_ai_token(payload.scan_id, payload.ai_token, "analyze"):
             raise HTTPException(403, "Invalid or expired scan capability token.")
         target, report, crawl_report = resolve_cached_scan(payload.scan_id)
         if active_ai >= 2:
             raise HTTPException(429, "AI analyzer busy.", headers={"Retry-After": "10"})
-        reserve_client(per_client_ai, ckey)
-        reserve(ai_budget)
+        reserve_ai(ckey, payload.scan_id)
         active_ai += 1
         try:
             result = await run_agentic_audit(
@@ -583,15 +588,14 @@ def create_public_app(
         except ValidationError:
             raise HTTPException(422, "Invalid assistant request.") from None
         # Verify capability token BEFORE reserving AI budget or active slots.
-        if not verify_ai_token(payload.scan_id, payload.ai_token):
+        if not verify_ai_token(payload.scan_id, payload.ai_token, "assistant"):
             raise HTTPException(403, "Invalid or expired scan capability token.")
         target, report, crawl_report = resolve_cached_scan(payload.scan_id)
         if active_ai >= 2:
             raise HTTPException(
                 429, "AI assistant busy.", headers={"Retry-After": "10"}
             )
-        reserve_client(per_client_ai, ckey)
-        reserve(ai_budget)
+        reserve_ai(ckey, payload.scan_id)
         active_ai += 1
         try:
             result = await answer_dashboard_question(
@@ -628,13 +632,12 @@ def create_public_app(
             payload = PublicAIAnalyzeRequest.model_validate_json(raw)
         except ValidationError:
             raise HTTPException(422, "Invalid fix generation request.") from None
-        if not verify_ai_token(payload.scan_id, payload.ai_token):
+        if not verify_ai_token(payload.scan_id, payload.ai_token, "fixes"):
             raise HTTPException(403, "Invalid or expired scan capability token.")
         target, report, _ = resolve_cached_scan(payload.scan_id)
         if active_ai >= 2:
             raise HTTPException(429, "AI analyzer busy.", headers={"Retry-After": "10"})
-        reserve_client(per_client_ai, ckey)
-        reserve(ai_budget)
+        reserve_ai(ckey, payload.scan_id)
         active_ai += 1
         try:
             return await generate_fixes(report, llm, target=target)
@@ -654,7 +657,7 @@ def create_public_app(
             payload = PublicAIAnalyzeRequest.model_validate_json(raw)
         except ValidationError:
             raise HTTPException(422, "Invalid share request.") from None
-        if not verify_ai_token(payload.scan_id, payload.ai_token):
+        if not verify_ai_token(payload.scan_id, payload.ai_token, "share"):
             raise HTTPException(403, "Invalid or expired scan capability token.")
         target, report, _ = resolve_cached_scan(payload.scan_id)
         share_id = secrets.token_urlsafe(18)

@@ -116,6 +116,7 @@ async def test_f4_grounded_fixes_generator() -> None:
 
     cfg = Settings(
         _env_file=None,
+        gemini_enabled=True,
         gemini_api_key=SecretStr("AIzaSyFakeKeyForTestsOnly000000000"),
     )
     res = await generate_fixes(
