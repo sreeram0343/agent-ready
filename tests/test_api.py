@@ -246,3 +246,11 @@ async def test_capacity_preserves_history(
     settings.scan_retention_purge_enabled = True
     async with connect(settings):
         assert calls == [settings.scan_retention_days]
+
+
+async def test_server_controls_request_id(client: AsyncClient) -> None:
+    marker = 'private-marker","level":"FAKE'
+    response = await client.get("/health/live", headers={"X-Request-ID": marker})
+    assert response.status_code == 200
+    assert response.headers["x-request-id"] != marker
+    assert len(response.headers["x-request-id"]) == 36

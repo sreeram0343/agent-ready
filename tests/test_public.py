@@ -526,3 +526,11 @@ async def test_turnstile_origin_and_action(monkeypatch, host, action, expected):
     assert (
         await _verify_turnstile_remote("fixture", "response", "app.example") is expected
     )
+
+
+async def test_server_controls_request_id(client: httpx.AsyncClient) -> None:
+    marker = 'private-marker","level":"FAKE'
+    response = await client.get("/health/live", headers={"X-Request-ID": marker})
+    assert response.status_code == 200
+    assert response.headers["x-request-id"] != marker
+    assert len(response.headers["x-request-id"]) == 36

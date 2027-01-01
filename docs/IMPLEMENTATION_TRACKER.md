@@ -11,7 +11,7 @@ The local founder audit differs from the named PDF. No production changes author
 | P2-1 | P2 | Review | requirements.lock | Hash lock present. Verify clean install | Baseline | Pending |
 | P2-2 | P2 | Review | pyproject.toml | Basic Pyright configured. Rerun | Baseline | Pending |
 | P2-3 | P2 | Review | docs | Reconcile trust boundary | Baseline | Pending |
-| P2-4 | P2 | Review | logger.py api.py | JSON and metrics present. Review exposure | Baseline | Pending |
+| P2-4 | P2 | Partial | api.py public.py | Server-generated IDs, protected metrics | test_api.py test_public.py | Live AI latency unavailable |
 | P2-5 | P2 | Partial | api.py public.py | Redis setting cannot override worker guard | test_core.py | Process-local limits only |
 | P2-6 | P2 | Implemented | storage.py api.py | Opt-in age purge and transactional count limit | test_storage.py test_api.py | Temporary SQLite only |
 | P2-7 | P2 | Review | evidence.tsx | Withheld messages present | Baseline | Pending |

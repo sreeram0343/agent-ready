@@ -271,7 +271,8 @@ def create_app(
     @app.middleware("http")
     async def observe(request: Request, call_next: RequestResponseEndpoint) -> Response:
         start = monotonic()
-        req_id = request.headers.get("x-request-id") or str(uuid4())
+        # Client correlation headers can contain secrets or forged log fields.
+        req_id = str(uuid4())
         ckey = hash_client_key(request.client.host if request.client else "unknown")
         response = screen(request)
         if response is None and per_client.retry_after(ckey):

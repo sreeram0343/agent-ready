@@ -248,7 +248,9 @@ def create_public_app(
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
-        req_id = request.headers.get("x-request-id") or str(uuid4())
+        # Client correlation headers can contain secrets or forged log fields.
+        req_id = str(uuid4())
+        request.state.request_id = req_id
         started = monotonic()
         response = await call_next(request)
         response.headers.setdefault("Cache-Control", "no-store")
@@ -423,7 +425,7 @@ def create_public_app(
         if len(targets) >= 128 and host not in targets:
             del targets[next(iter(targets))]
         reserve(targets.setdefault(host, Budget(2)))
-        scan_id = str(uuid4())
+        scan_id = str(request.state.request_id)
 
         class ScanStream(StreamingResponse):
             async def __call__(
