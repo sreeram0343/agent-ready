@@ -23,7 +23,7 @@ The local founder audit differs from the named PDF. No production changes author
 | P3-5 | P3 | Review | public.py | Minimal status present | Baseline | Pending |
 | P3-6 | P3 | Review | security.py | Nonce fix present | Baseline | Pending |
 | P3-7 | P3 | Review | Dockerfile compose.yaml | Migration service and pinned runtime present | Baseline | Pending |
-| P3-8 | P3 | Review | verify.yml | SHA pins and audits present. Check secret scanning | Baseline | Pending |
+| P3-8 | P3 | Partial | verify.yml | Pins, audits and credential signatures | test_secrets.py | Tracked checkout and viewer only |
 | P3-9 | P3 | Review | requirements.lock | Empty requirements removed | Baseline | Pending |
 | P3-10 | P3 | Partial | crawler.py | Reserve sibling HTML before dispatch | test_crawler.py | Page bodies only, no hosted RSS measurement |
 | F1 | F1 | Review | api.py | Ownership proof pending | Baseline | Pending |

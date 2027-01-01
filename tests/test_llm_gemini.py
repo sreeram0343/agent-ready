@@ -138,7 +138,7 @@ def _settings(**overrides: Any) -> Settings:
     defaults: dict[str, Any] = {
         "_env_file": None,
         "gemini_enabled": True,
-        "gemini_api_key": SecretStr("AIzaSyTestFakeKeyOnlyForUnitTests0000000"),
+        "gemini_api_key": SecretStr("AIza" + "x" * 35),
         "gemini_model": "gemini-2.5-flash",
         "gemini_max_retries": 2,
         "gemini_timeout_seconds": 2.0,
