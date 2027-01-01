@@ -118,6 +118,7 @@ class OfficialGeminiBackend:
             "system_instruction": system_instruction,
             "temperature": temperature,
             "max_output_tokens": max_output_tokens,
+            "thinking_config": types.ThinkingConfig(thinking_budget=0),
         }
         if response_schema is not None:
             config_kwargs["response_mime_type"] = "application/json"
@@ -157,6 +158,8 @@ class OfficialGeminiBackend:
             output_tokens,
             int(getattr(meta, "total_token_count", 0) or 0) - prompt_tokens,
         )
+        if not prompt_tokens or not getattr(meta, "total_token_count", None):
+            raise LLMError("Provider usage could not be verified.")
         cached_tokens = int(getattr(meta, "cached_content_token_count", 0) or 0)
         raw_content = None
         candidates = getattr(response, "candidates", None) or []
@@ -215,6 +218,7 @@ class GeminiClient:
             return True
         return (
             self.ledger is not None
+            and self.settings.gemini_free_tier_verified
             and self.settings.gemini_configured
             and self.model == "gemini-2.5-flash"
         )
@@ -286,7 +290,9 @@ class GeminiClient:
         ):
             raise LLMRateLimitError("Daily Gemini token budget exceeded.")
         backend = self._ensure_backend()
-        attempts = self.settings.gemini_max_retries + 1
+        # An ambiguous timeout can consume the entire run. Do not retry it
+        # against a fresh reservation on the durable provider path.
+        attempts = 1 if self.ledger else self.settings.gemini_max_retries + 1
         last_error: Exception | None = None
 
         for attempt in range(attempts):
@@ -302,7 +308,29 @@ class GeminiClient:
                 min(max_run_tokens, self.settings.gemini_max_run_tokens)
                 - run_usage.total_tokens
             )
+            output_limit = self.settings.gemini_max_output_tokens
             if self.ledger is not None:
+                # Conservative byte envelope for text, function definitions and
+                # schema. Include framing overhead and never truncate JSON.
+                from pydantic_core import to_json
+
+                try:
+                    payload = to_json(
+                        [
+                            contents,
+                            system_instruction,
+                            tools,
+                            response_schema.model_json_schema()
+                            if response_schema
+                            else None,
+                        ],
+                        exclude_none=True,
+                    )
+                except (ValueError, TypeError):
+                    raise LLMRateLimitError("Unable to bound AI context.") from None
+                output_limit = min(output_limit, remaining - len(payload) - 512)
+                if output_limit < 128:
+                    raise LLMRateLimitError("Context exceeds remaining allowance.")
                 try:
                     reservation = await asyncio.to_thread(
                         self.ledger.reserve, remaining
@@ -321,7 +349,7 @@ class GeminiClient:
                         contents=contents,
                         system_instruction=system_instruction,
                         temperature=self.settings.gemini_temperature,
-                        max_output_tokens=self.settings.gemini_max_output_tokens,
+                        max_output_tokens=output_limit,
                         response_schema=response_schema,
                         tools=tools,
                     )

@@ -59,6 +59,51 @@ def verify() -> None:
                 ).status_code
                 == 403
             )
+            # Run competing writers only inside this disposable Compose project.
+            # No provider key, SDK or upstream request is involved.
+            compose(
+                "exec",
+                "-T",
+                "api",
+                "python",
+                "-",
+                body="""
+from concurrent.futures import ThreadPoolExecutor
+from agentready.core.config import Settings
+from agentready.core.ledger import Ledger
+from agentready.storage import database
+cfg=Settings(gemini_enabled=True,gemini_daily_token_limit=100,gemini_max_concurrent_requests=4)
+db=database(cfg)
+assert db.dialect.name=="postgresql"
+ledger=Ledger(db,cfg)
+assert ledger.reserve(60) is None
+ledger.switch(True)
+with ThreadPoolExecutor(8) as pool:
+    keys=list(filter(None,pool.map(ledger.reserve,[60]*8)))
+assert len(keys)==1
+ledger.finish(keys[0],30)
+db.dispose()
+""",
+            )
+            assert client.post(api + "/ai/pause", json={}).status_code == 401
+            assert client.post(api + "/ai/pause", headers=headers, json={}).json() == {
+                "paused": True
+            }
+            compose(
+                "exec",
+                "-T",
+                "api",
+                "python",
+                "-",
+                body="""
+from agentready.core.config import Settings
+from agentready.core.ledger import Ledger
+from agentready.storage import database
+cfg=Settings(gemini_enabled=True)
+ledger=Ledger(database(cfg),cfg)
+assert ledger.today()==30 and ledger.reserve(1) is None
+""",
+            )
             # Exercise the real database without contacting a third-party website.
             example = json.loads(Path("web/app/demo.json").read_text(encoding="utf-8"))[
                 0

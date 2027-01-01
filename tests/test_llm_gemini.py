@@ -696,3 +696,34 @@ async def test_quota_storage_failure_prevents_provider(tmp_path: Path) -> None:
     )
     assert result.provider == "fallback" and not backend.calls
     engine.dispose()
+
+
+async def test_durable_allowance_and_uncertain_usage(tmp_path: Path) -> None:
+    from sqlalchemy import insert
+
+    from agentready.core.exceptions import LLMError
+    from agentready.core.ledger import Ledger, control, metadata
+
+    cfg = _settings(
+        database_url=SecretStr(f"sqlite:///{tmp_path / 'usage.db'}"),
+        gemini_max_run_tokens=1000,
+    )
+    engine = storage.database(cfg)
+    metadata.create_all(engine)
+    with engine.begin() as db:
+        db.execute(insert(control).values(id=1, enabled=1))
+    ledger = Ledger(engine, cfg)
+    assert not GeminiClient(cfg, ledger=ledger).configured
+    backend = ScriptedBackend(
+        [TurnResult(text="ok", prompt_tokens=12, output_tokens=5), TimeoutError()]
+    )
+    client = GeminiClient(cfg, backend=backend, ledger=ledger)
+    with pytest.raises(LLMError):
+        await client.generate_turn(contents="x" * 990, system_instruction="guide")
+    assert not backend.calls and ledger.today() == 0
+    await client.generate_turn(contents="ok", system_instruction="guide")
+    assert ledger.today() == 17
+    with pytest.raises(LLMError):
+        await client.generate_turn(contents="timeout", system_instruction="guide")
+    assert len(backend.calls) == 2 and ledger.today() == 1017
+    engine.dispose()

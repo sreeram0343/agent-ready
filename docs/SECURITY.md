@@ -27,5 +27,5 @@ an existing database, reconcile earlier usage or wait for a new billing period.
 
 Reservations bound admission. A provider can report higher usage after dispatch.
 Enforcing a hard upstream token bound still requires verified input accounting.
-PostgreSQL concurrency, real Turnstile hostname/action checks and independent
+The disposable stack tests concurrent PostgreSQL writers. A conservative byte envelope limits inputs and output. Missing metering keeps the full charge. Leave GEMINI_FREE_TIER_VERIFIED false until independently verified. Live Turnstile checks and independent
 zero-billing verification remain release blockers. Do not enable public AI.
