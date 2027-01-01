@@ -120,12 +120,12 @@ jobs:
       - name: Exercise only the static artifact
         run: python scripts/check_public.py --revision "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         with:
           path: web/dist
 
   publish:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     needs: [python, web, deployment, viewer]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

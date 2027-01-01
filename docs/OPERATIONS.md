@@ -38,7 +38,7 @@ Do not include secrets in paths. Hosting providers may retain request metadata.
 5. Run the live check below. It verifies the revision, opens local sample
    reports, exercises error states and sends one real scan of the Pages
    mirror. For rollback, redeploy the previous compatible revision on each
-   affected host and repeat verification. Pages follows main independently.
+   affected host and repeat verification. Pages requires a separate approved run.
 
 ### Capacity
 
@@ -56,8 +56,9 @@ stream even on HTTP 200. Suspend scanning before exceeding free allowances.
 Add shared admission control and network-level egress restrictions before
 scaling beyond this demo. Do not attach a payment method or enable overages.
 
-The repository's Pages source is GitHub Actions. A push to main or a manual
-run on main publishes the exact tested artifact only after Python, dashboard,
+Pushes to main run checks only. After release approval, open GitHub Actions,
+select Verify AgentReady and choose Run workflow on main. This manual
+run publishes the exact tested artifact only after Python, dashboard,
 Compose and public browser checks pass. Pull requests run checks without
 publishing. Only the publish job gets Pages write and OIDC permissions.
 The deployment job verifies the revision marker on the HTTPS site.
@@ -80,7 +81,7 @@ If publication fails, inspect the failed job and the site's revision before
 retrying. A preflight failure leaves the previous deployment in place. A
 post-deployment check can fail after a release is already visible. To roll
 back, revert the faulty change in a reviewed commit on main and wait for
-all checks to run again. Check the Pages revision meta tag against the new commit.
+all checks to run again. Repeat the approved manual run and check the Pages revision.
 This process never changes the operator database.
 
 ## Private operator stack

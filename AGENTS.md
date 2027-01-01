@@ -24,6 +24,9 @@ Deployed Engineer roles. Work as a senior engineer and technical mentor.
 
 ## Workflow for each meaningful unit
 
+Work directly on `main` for future development. A push authorizes verification
+only. Obtain explicit approval before triggering a public deployment.
+
 1. Check `git status --short --branch`, staged and unstaged diffs and relevant
    untracked files. Keep unrelated work intact and out of the commit.
 2. Implement one focused improvement with relevant pytest tests. Update the
