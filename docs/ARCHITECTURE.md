@@ -130,7 +130,9 @@ scans only, with a 900-second lifetime, constant-time comparison and a shared
 per-scan allowance across AI operations. Each operation resolves the server
 snapshot. Arbitrary client reports are rejected. Origin filtering is separate
 from authorization. A configured Turnstile verifier checks tokens before
-crawling. The browser challenge flow remains a release blocker.
+crawling. The optional isolated window sends the token over a random
+same-origin channel. Server verification binds the viewer hostname and
+agentready_scan action. Live provider validation remains outstanding.
 
 The operator client uses [durable reservations](SECURITY.md). Public status
 contains only availability and model. Rate limits and snapshot caches remain

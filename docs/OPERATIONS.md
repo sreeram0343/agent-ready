@@ -3,8 +3,8 @@
 ## Public viewer
 
 [Vercel production](https://agentready-sreeram.vercel.app/) and the
-[Pages mirror](https://sreeram0343.github.io/agent-ready/) serve the same
-three-file React build. The script can connect only to the configured scanner.
+[Pages mirror](https://sreeram0343.github.io/agent-ready/) are targets for the same
+static React build. Obtain release approval before following the deployment steps. The script can connect only to the configured scanner.
 Files opened via **Open report** stay in memory. Avoid opening sensitive
 reports on shared machines. Only submit public addresses with permission.
 Do not include secrets in paths. Hosting providers may retain request metadata.

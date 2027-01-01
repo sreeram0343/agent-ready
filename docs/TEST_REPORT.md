@@ -1,0 +1,21 @@
+# Hardening verification
+
+Through 82d1fcd on main, Python 3.13 increased from 274 to 286 passing tests.
+No scoring rules changed. The following checks exited successfully in local
+development or the linked disposable environment.
+
+| Check | Evidence |
+| --- | --- |
+| npm --prefix web test, npm --prefix web run check and Pyright | 15 web tests passed, both type checkers clean |
+| python -m pytest -q | 286 passed including retention, request IDs, SSRF, scope cleanup, crawler and mock AI cases |
+| ruff check . and ruff format --check . | Passed |
+| npm --prefix web run build:public and python scripts/check_public.py | Chromium at 375 and 1280 pixels, metadata without JavaScript, version mismatch, quota fallback |
+| python scripts/check_challenge.py | Offline widget fixture build with PUBLIC_TURNSTILE_SITE_KEY=fixture, both layouts. Rebuild with the variable unset afterwards |
+| python scripts/check_secrets.py | Tracked checkout and web/dist signatures only. Does not cover Git history or all credentials |
+| python scripts/check_stack.py | [Disposable CI stack](https://github.com/sreeram0343/agent-ready/actions/runs/53163894744) at 8bca8bb passed concurrent PostgreSQL admission, restart and pause |
+
+Use a clean checkout with locked dependencies and Chromium installed.
+Use synthetic data only. Never point integration tests at an operator database.
+The static browser check mocks scanner responses. It cannot certify the
+deployed backend. The [operations guide](OPERATIONS.md) separates approved
+live checks from local tests.

@@ -86,8 +86,18 @@ the corresponding need appears.
 - [x] Expose authenticated `/ai/status`, `/scans/{id}/analyze`, and
       `/scans/{id}/assistant` endpoints plus CLI `--ai` and `--provider gemini`.
 - [x] Add operator dashboard AI Audit & Assistant UI plus capability-gated
-      public viewer AI panel (API key stays strictly server-side on Render).
+      public viewer AI panel for offline tests. Production public AI is disabled.
 - [x] Enforce HMAC scan capability tokens, Turnstile hook, minimal public
       `/v1/ai/status`, persistent daily token ceiling, and structured JSON logs.
 - [x] Cover accuracy, groundedness, tool allowlist, prompt-injection defense,
       failure modes, and graceful deterministic fallback with automated tests.
+
+## Hardening release gate
+
+- [x] Verify isolated challenge handling offline and test viewer version mismatch.
+- [x] Verify durable quota races, restart and pause in disposable PostgreSQL.
+- [x] Bound static crawl batches, connection pools and stored snapshot counts.
+- [x] Check built metadata and recognizable credential formats offline.
+- [ ] Verify provider terms, project quotas and hosted persistence with approval.
+- [ ] Verify a coordinated live rollout and rollback after release approval.
+- [ ] Reassess F1 through F7 after the [security gates](IMPLEMENTATION_TRACKER.md).

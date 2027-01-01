@@ -100,36 +100,19 @@ Run the offline suite and code checks with
 `.\.venv\Scripts\python.exe -m pytest -q`, `.\.venv\Scripts\ruff.exe check .`
 and `.\.venv\Scripts\ruff.exe format --check .`.
 
-## Gemini agentic reasoning
+## AI availability and data handling
 
-AgentReady integrates the official Google Gemini API (`google-genai`) as a
-server-side reasoning engine while keeping all deterministic scores read-only.
-Set `GEMINI_API_KEY` in the server environment (never in browser code or
-commits) and adjust optional limits in `.env.example` (`GEMINI_MODEL`,
-`GEMINI_TIMEOUT_SECONDS`, `GEMINI_MAX_RETRIES`, `GEMINI_REQUESTS_PER_MINUTE`,
-`GEMINI_MAX_TOOL_STEPS`, `GEMINI_MAX_RUN_TOKENS`, `GEMINI_CACHE_TTL_SECONDS`).
+The public service runs deterministic scans. Production disables public
+AI and sharing, issues no corresponding capability and needs no provider
+key. The viewer checks the backend contract before offering AI actions.
+A challenge verifies a scan submission only. It does not grant AI access.
 
-- **CLI agentic audit:** `python -m agentready https://example.org --ai --json`
-  runs Gemini's controlled read-only tool loop over live crawled evidence and
-  verifies every cited path, rule, and task against deterministic outputs.
-- **Suggestion benchmark:** `python -m agentready.evaluation --suggestions --provider gemini`
-  evaluates Gemini against the offline rubric baseline.
-- **Operator API & dashboard:** `GET /ai/status`, `GET /metrics`,
-  `POST /scans/{id}/analyze`, and `POST /scans/{id}/assistant` power the
-  contextual AI Audit & Assistant panel in the authenticated operator dashboard.
-- **Public scanner trust boundary:** The public Render service holds
-  `GEMINI_API_KEY` server-side (never exposed to Vercel or browser code).
-  `/v1/ai/analyze` and `/v1/ai/assistant` accept only a server-cached `scan_id`
-  paired with an HMAC-SHA256 capability token issued on scan completion (900s
-  TTL, verified via `hmac.compare_digest` before budget reservation). Public
-  `/v1/ai/status` returns only `{"configured", "model"}`. Optional Cloudflare
-  Turnstile (`TURNSTILE_SECRET_KEY`), hashed-IP per-client throttling, and a
-  persistent daily token ceiling (`GEMINI_DAILY_TOKEN_LIMIT`) bound spend.
-- **Graceful fallback & security:** Website text is wrapped in nonce-guarded
-  `<untrusted_website_data>` delimiters, screened for prompt-injection markers,
-  and scrubbed of secrets. When `GEMINI_API_KEY` is absent or the API fails,
-  AgentReady returns an honest deterministic fallback report without altering
-  scores.
+The private operator dashboard can request analysis of stored evidence.
+Gemini is disabled by default. A key alone cannot unlock it. Keep the
+environment switches and database switch off. The CLI has no persistent
+quota ledger and uses local fallback. Scores are independent of provider output.
+See the [security controls](docs/SECURITY.md), [operating limits](docs/COST_ANALYSIS.md)
+and [verification record](docs/TEST_REPORT.md) before considering integration.
 
 ## Interpreting scores
 
