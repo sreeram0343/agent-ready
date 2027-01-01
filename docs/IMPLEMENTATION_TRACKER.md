@@ -18,7 +18,7 @@ The local founder audit differs from the named PDF. No production changes author
 | P2-8 | P2 | Partial | build.mjs | Static WebApplication JSON-LD and discovery files | check_public.py | Local artifact only, live scan awaits release |
 | P3-1 | P3 | Implemented | evaluation | Isolated fixture origin from browser module | test_crawler.py | Fresh process |
 | P3-2 | P3 | Review | crawler.py | Browser reuse present | Baseline | Pending |
-| P3-3 | P3 | Review | fetcher.py | Review pooling isolation | Baseline | Pending |
+| P3-3 | P3 | Implemented | fetcher.py | Limit each transport to 16 IP and TLS host pairs | test_fetcher.py | DNS rotation, reuse and cleanup |
 | P3-4 | P3 | Review | agent.py | Compaction present | Baseline | Pending |
 | P3-5 | P3 | Review | public.py | Minimal status present | Baseline | Pending |
 | P3-6 | P3 | Review | security.py | Nonce fix present | Baseline | Pending |

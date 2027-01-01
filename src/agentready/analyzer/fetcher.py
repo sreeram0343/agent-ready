@@ -53,6 +53,8 @@ def _public(address: str) -> bool:
 class PublicTransport(httpx.AsyncHTTPTransport):
     """Resolve at the transport boundary and pin TCP connections per (ip, sni)."""
 
+    MAX_SCOPES = 16
+
     def __init__(self) -> None:
         # P3-3: keep-alive pools are scoped strictly to (resolved_ip, sni_host)
         # so connections are never reused across mismatched TLS origins or IPs.
@@ -60,6 +62,10 @@ class PublicTransport(httpx.AsyncHTTPTransport):
             trust_env=False, limits=httpx.Limits(max_keepalive_connections=0)
         )
         self._scoped_pools: dict[tuple[str, str], httpx.AsyncHTTPTransport] = {}
+
+    async def __aexit__(self, *args: object) -> None:
+        # HTTPX's inherited context exit closes only the base transport pool.
+        await self.aclose()
 
     async def aclose(self) -> None:
         for pool in self._scoped_pools.values():
@@ -94,6 +100,9 @@ class PublicTransport(httpx.AsyncHTTPTransport):
         scope_key = (target, host)
         pool = self._scoped_pools.get(scope_key)
         if pool is None:
+            # Never evict a pool with live streams or share TLS across hostnames.
+            if len(self._scoped_pools) >= self.MAX_SCOPES:
+                raise WebsiteFetchError("Connection scope limit reached.")
             pool = httpx.AsyncHTTPTransport(
                 trust_env=False,
                 limits=httpx.Limits(max_connections=4, max_keepalive_connections=2),

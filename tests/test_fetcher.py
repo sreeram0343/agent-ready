@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from agentready.analyzer.fetcher import Fetcher
+from agentready.analyzer.fetcher import Fetcher, PublicTransport
 from agentready.core.config import Settings
 from agentready.core.exceptions import WebsiteFetchError, WebsiteTimeoutError
 
@@ -158,3 +158,30 @@ def test_http_error(network: tuple) -> None:
     with pytest.raises(WebsiteFetchError) as caught:
         asyncio.run(fetch())
     assert caught.value.status_code == 503
+
+
+def test_pools_resolve_each_time_and_bound_new_scopes(
+    network: tuple[AsyncMock, AsyncMock],
+) -> None:
+    dns, send = network
+
+    async def exercise() -> None:
+        transport = PublicTransport()
+        transport.MAX_SCOPES = 2
+        async with httpx.AsyncClient(transport=transport) as client:
+            await client.get(URL)
+            await client.get(URL)
+            assert len(transport._scoped_pools) == 1
+            await client.get("https://other.example/")
+            assert len(transport._scoped_pools) == 2
+            dns.return_value = answers("8.8.8.8")
+            with pytest.raises(WebsiteFetchError, match="scope limit"):
+                await client.get(URL)
+            dns.return_value = answers("127.0.0.1")
+            with pytest.raises(WebsiteFetchError, match="Restricted"):
+                await client.get(URL)
+        assert not transport._scoped_pools
+
+    asyncio.run(exercise())
+    assert dns.await_count == 5
+    assert send.await_count == 3
