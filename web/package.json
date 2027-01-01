@@ -26,6 +26,6 @@
     "esbuild": "^0.28.2",
     "postcss": "^8.5.0",
     "tailwindcss": "^4.1.0",
-    "typescript": "^5.9.0"
+    "typescript": "^7.1.2"
   }
 }
