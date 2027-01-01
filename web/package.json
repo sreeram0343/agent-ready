@@ -9,7 +9,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "check": "tsc --noEmit"
+    "check": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^6.0.1",
