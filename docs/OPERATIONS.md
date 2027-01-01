@@ -45,7 +45,7 @@ Do not include secrets in paths. Hosting providers may retain request metadata.
 The single process admits 60 attempts and six scan starts per minute,
 two per target host, with two active slots. Limits reset on restart.
 Requests are limited to 8 KiB and public scans to 30 seconds.
-`MAX_PAGES=unlimited` removes the page count cutoff. Numeric budgets (1â€“100)
+`MAX_PAGES=unlimited` removes the page count cutoff. Numeric budgets (1–100)
 count attempts, excluding robots and sitemap requests. A crawl stops after a
 batch reaches 32 MiB of page bodies or 4 MiB of estimated URL storage.
 Sitemap traversal allows 16 XML documents. External paths and queries are

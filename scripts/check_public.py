@@ -43,7 +43,11 @@ async def verify(url: str, revision: str) -> None:
             page.on("pageerror", lambda exc, log=errors: log.append(type(exc).__name__))
             page.on(
                 "request",
-                lambda request, log=requests: log.append(request.resource_type),
+                lambda request, log=requests: (
+                    None
+                    if request.url == url.rstrip("/") + "/favicon.svg"
+                    else log.append(request.resource_type)
+                ),
             )
             response = await page.goto(url + "?release=" + revision)
             assert response and response.status == 200
@@ -175,6 +179,9 @@ async def verify(url: str, revision: str) -> None:
             for i in range(2):
                 await button.click()
                 await page.get_by_text("Live analysis", exact=False).wait_for()
+                await page.get_by_text(
+                    "AI assistance unavailable", exact=False
+                ).wait_for()
                 if not i:
                     await page.get_by_text("New scan").click()
             await page.get_by_label("Scan history").select_option("fixture-before")
@@ -214,6 +221,7 @@ async def check_ai_status_contract() -> None:
     async with httpx.AsyncClient(timeout=20) as client:
         resp = await client.get(status_url)
     assert resp.status_code == 200, f"/v1/ai/status returned {resp.status_code}"
+    assert resp.headers.get("X-AgentReady-AI") == "1"
     payload = resp.json()
     assert set(payload.keys()) == {"configured", "model"}, (
         f"Unexpected /v1/ai/status keys: {sorted(payload.keys())}"

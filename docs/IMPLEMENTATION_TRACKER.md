@@ -6,7 +6,7 @@ The local founder audit differs from the named PDF. No production changes author
 | Finding ID | Priority | Current Status | Affected Files | Implementation | Tests | Verification |
 |---|---|---|---|---|---|---|
 | P0-1 | P0 | Release blocked | public.py | Signed operation scope, scan allowance and production lock | test_public.py | Live challenge integration pending |
-| P1-1 | P1 | Review | public_ai.tsx | Status probe exists. Version contract pending | Baseline | Pending |
+| P1-1 | P1 | Partial | public_ai.tsx | Require version header and label fallback | test_public.py | Live rollout blocked |
 | P1-2 | P1 | Partial | ledger.py client.py | Atomic reservation and pause | test_ledger.py | SQLite only. PostgreSQL and provider accounting pending |
 | P2-1 | P2 | Review | requirements.lock | Hash lock present. Verify clean install | Baseline | Pending |
 | P2-2 | P2 | Review | pyproject.toml | Basic Pyright configured. Rerun | Baseline | Pending |

@@ -8,17 +8,6 @@ type ToolTraceItem = {
   elapsed_ms: number;
 };
 
-type Usage = {
-  model: string;
-  requests: number;
-  cache_hits: number;
-  retries: number;
-  total_tokens: number;
-  estimated_cost_usd: number;
-  latency_ms: number;
-  tool_calls: number;
-};
-
 type AuditResult = {
   provider: "gemini" | "fallback";
   model: string;
@@ -67,7 +56,6 @@ type AuditResult = {
     score_integrity_preserved: boolean;
   };
   tool_trace: ToolTraceItem[];
-  usage: Usage;
   warnings: string[];
   fallback_reason: string | null;
 };
@@ -83,7 +71,6 @@ type AssistantReply = {
   rejected_citations: number;
   injection_signals: { source: string; rule: string; excerpt: string }[];
   tool_trace: ToolTraceItem[];
-  usage: Usage;
   fallback_reason: string | null;
 };
 
@@ -116,7 +103,7 @@ async function callPublicAI<T>(
     signal: AbortSignal.timeout(90000),
   });
   if (response.status === 429) {
-    throw new Error("AI request limit reached. Please wait a minute and retry.");
+    throw new Error("AI allowance reached. Your deterministic report remains available.");
   }
   if (response.status === 403 || response.status === 404) {
     throw new Error(
@@ -143,7 +130,7 @@ export default function PublicAssistant({
   origin: string;
   isLive: boolean;
 }) {
-  const [available, setAvailable] = useState(false);
+  const [available, setAvailable] = useState<boolean | null>(null);
   const [tab, setTab] = useState<"audit" | "assistant">("audit");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -166,7 +153,7 @@ export default function PublicAssistant({
       redirect: "error",
       signal: AbortSignal.timeout(8000),
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok && res.headers.get("X-AgentReady-AI") === "1" ? res.json() : null))
       .then((data) => {
         if (!cancelled) setAvailable(Boolean(data && data.configured === true));
       })
@@ -178,7 +165,16 @@ export default function PublicAssistant({
     };
   }, [isLive, aiToken, origin]);
 
-  if (!isLive || !aiToken || !available) return null;
+  if (!isLive) return null;
+  if (!aiToken || !available) {
+    return (
+      <p className="muted mt-5" aria-live="polite">
+        Deterministic report · {aiToken && available === null
+          ? "Checking AI availability…"
+          : "AI assistance unavailable. All measured findings are shown above."}
+      </p>
+    );
+  }
 
   async function runAudit() {
     if (!aiToken) return;
@@ -310,10 +306,7 @@ export default function PublicAssistant({
                     ? "n/a"
                     : `${Math.round(audit.groundedness.score * 100)}%`}
                 </span>
-                <span className="pill">
-                  {audit.usage.tool_calls} tools · {audit.usage.total_tokens}{" "}
-                  tokens · ${audit.usage.estimated_cost_usd.toFixed(6)}
-                </span>
+
               </div>
               <p className="text-sm">{audit.summary}</p>
               <p className="muted text-sm">{audit.site_purpose_assessment}</p>
@@ -462,9 +455,6 @@ export default function PublicAssistant({
                         </ul>
                       )}
                       <small className="muted">
-                        {turn.meta.usage.tool_calls} tool call(s) ·{" "}
-                        {turn.meta.usage.total_tokens} tokens · $
-                        {turn.meta.usage.estimated_cost_usd.toFixed(6)}
                         {turn.meta.rejected_citations > 0
                           ? ` · ${turn.meta.rejected_citations} ungrounded citation(s) filtered`
                           : ""}

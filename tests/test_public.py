@@ -267,6 +267,11 @@ async def test_public_ai_origin_isolation_and_validation(site: "Site") -> None:
         # P3-5: public status exposes ONLY configured and model (no telemetry)
         status_resp = await session.get("/v1/ai/status", headers={"Origin": ORIGIN})
         assert status_resp.status_code == 200
+        assert status_resp.headers["X-AgentReady-AI"] == "1"
+        assert (
+            "x-agentready-ai"
+            in status_resp.headers["access-control-expose-headers"].lower()
+        )
         assert status_resp.json() == {"configured": False, "model": None}
         # P2-4: security headers applied to JSON responses too
         assert status_resp.headers["x-content-type-options"] == "nosniff"
@@ -409,6 +414,7 @@ async def test_public_ai_cached_crawl_and_assistant(
         )
         assert ai_resp.status_code == 200
         ai_data = ai_resp.json()
+        assert "usage" not in ai_data
         assert ai_data["provider"] == "gemini"
         assert ai_data["deterministic_score"] == scan["score"]
         assert ai_data["tool_trace"][0]["tool"] == "run_retrieval_task"
@@ -424,6 +430,7 @@ async def test_public_ai_cached_crawl_and_assistant(
         )
         assert assist_resp.status_code == 200
         assist_data = assist_resp.json()
+        assert "usage" not in assist_data
         assert assist_data["provider"] == "gemini"
         assert assist_data["cited_paths"] == ["/"]
         assert assist_data["cited_checks"] == ["accessibility"]

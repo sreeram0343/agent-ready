@@ -237,6 +237,7 @@ def create_public_app(
         allow_origins=origins,
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
+        expose_headers=["X-AgentReady-AI", "X-Request-ID", "Retry-After"],
     )
 
     @app.middleware("http")
@@ -249,6 +250,7 @@ def create_public_app(
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("X-Request-ID", req_id)
+        response.headers["X-AgentReady-AI"] = "1"
         logger.info(
             json.dumps(
                 {
@@ -535,7 +537,7 @@ def create_public_app(
             },
         )
 
-    @app.post("/v1/ai/analyze")
+    @app.post("/v1/ai/analyze", response_model_exclude={"usage"})
     async def ai_analyze(request: Request) -> AgenticAuditResult:
         nonlocal active_ai
         if request.headers.get("origin") not in origins:
@@ -574,7 +576,7 @@ def create_public_app(
         finally:
             active_ai -= 1
 
-    @app.post("/v1/ai/assistant")
+    @app.post("/v1/ai/assistant", response_model_exclude={"usage"})
     async def ai_assistant(request: Request) -> AssistantResponse:
         nonlocal active_ai
         if request.headers.get("origin") not in origins:
@@ -619,7 +621,7 @@ def create_public_app(
         finally:
             active_ai -= 1
 
-    @app.post("/v1/ai/fixes")
+    @app.post("/v1/ai/fixes", response_model_exclude={"usage"})
     async def ai_fixes(request: Request) -> GeneratedFixes:
         nonlocal active_ai
         if request.headers.get("origin") not in origins:

@@ -42,7 +42,7 @@ There is no asynchronous job retry or multi-tenant isolation.
 
 | Interface | Purpose |
 | --- | --- |
-| `POST /jobs` | Same approved origin and optional 1â€“100 page budget as scans. Returns 202 with id, state, scan_id and error. |
+| `POST /jobs` | Same approved origin and optional 1–100 page budget as scans. Returns 202 with id, state, scan_id and error. |
 | `GET /jobs/{id}` | Poll running, saving, completed, cancelled or failed. Read the completed scan by scan_id. |
 | `DELETE /jobs/{id}` | Cancel a running job. Returns 409 once saving starts or the job ends. |
 | `POST /scans` | Send `{"url":"https://example.org","max_pages":3}` for an approved origin. A 201 response contains the saved snapshot. |
