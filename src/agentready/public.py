@@ -61,7 +61,7 @@ TurnstileVerifier = Callable[[str], Awaitable[bool]]
 
 class Target(BaseModel, extra="forbid"):
     url: str = Field(min_length=1, max_length=2048)
-    turnstile_token: str | None = Field(default=None, max_length=4096)
+    turnstile_token: str | None = Field(default=None, max_length=2048)
 
 
 class PublicAIAnalyzeRequest(BaseModel, extra="forbid"):
@@ -177,7 +177,7 @@ def _empty_message(result: CrawlReport) -> str:
     )
 
 
-async def _verify_turnstile_remote(secret: str, token: str) -> bool:
+async def _verify_turnstile_remote(secret: str, token: str, hostname: str) -> bool:
     """Verify a Cloudflare Turnstile response token server-side."""
     try:
         async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
@@ -188,7 +188,13 @@ async def _verify_turnstile_remote(secret: str, token: str) -> bool:
         if resp.status_code != 200:
             return False
         body = resp.json()
-        return bool(isinstance(body, dict) and body.get("success") is True)
+        return bool(
+            isinstance(body, dict)
+            and body.get("success") is True
+            and hostname
+            and body.get("hostname") == hostname
+            and body.get("action") == "agentready_scan"
+        )
     except (httpx.HTTPError, ValueError):
         return False
 
@@ -393,21 +399,26 @@ def create_public_app(
         reserve_client(per_client_requests, ckey)
         reserve(requests)
         url, turnstile_token = await read_target_payload(request)
+        # Charge attempts before any upstream verification, including failed challenges.
+        reserve_client(per_client_scans, ckey)
+        reserve(scans)
         if turnstile_secret or turnstile_verifier is not None:
             if not turnstile_token:
                 raise HTTPException(403, "Bot verification required.")
             verified = (
                 await turnstile_verifier(turnstile_token)
                 if turnstile_verifier is not None
-                else await _verify_turnstile_remote(turnstile_secret, turnstile_token)
+                else await _verify_turnstile_remote(
+                    turnstile_secret,
+                    turnstile_token,
+                    urlsplit(request.headers["origin"]).hostname or "",
+                )
             )
             if not verified:
                 raise HTTPException(403, "Bot verification failed.")
         host = urlsplit(url).netloc
         if host in active or len(active) >= 2:
             raise HTTPException(429, "Scanner busy.", headers={"Retry-After": "10"})
-        reserve_client(per_client_scans, ckey)
-        reserve(scans)
         # Bound host accounting independently of spoofable forwarding headers.
         if len(targets) >= 128 and host not in targets:
             del targets[next(iter(targets))]

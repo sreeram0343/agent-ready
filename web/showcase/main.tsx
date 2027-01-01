@@ -12,6 +12,28 @@ import PublicAssistant from "./public_ai";
 import { readScan, ScanError } from "./scan";
 
 declare const __SCAN_ORIGIN__: string;
+declare const __VERIFY__: boolean;
+
+// A random same-origin channel avoids exposing the report window to widget code.
+function verifyScan(signal: AbortSignal): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const id = crypto.randomUUID();
+    const channel = new BroadcastChannel(id);
+    const abort = () => {
+      channel.close();
+      reject(new ScanError("Verification timed out. Allow pop-ups and try again."));
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    channel.onmessage = ({ data }) => {
+      if (typeof data !== "string" || !data || data.length > 2048) return;
+      signal.removeEventListener("abort", abort);
+      channel.close();
+      resolve(data);
+    };
+    window.open("./verify.html#" + id, "_blank", "noopener,noreferrer");
+  });
+}
+
 const repo = "https://github.com/sreeram0343/agent-ready";
 
 function Showcase() {
@@ -53,10 +75,13 @@ function Showcase() {
     setStatus("Connecting to scanner");
     const timer = setTimeout(() => task.abort(), 120000);
     try {
+      if (__VERIFY__) setStatus("Complete verification in the new window");
+      const turnstile_token = __VERIFY__ ? await verifyScan(task.signal) : undefined;
+      setStatus("Connecting to scanner");
       const response = await fetch(__SCAN_ORIGIN__ + "/v1/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, turnstile_token }),
         credentials: "omit",
         redirect: "error",
         signal: task.signal,

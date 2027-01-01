@@ -502,3 +502,27 @@ async def test_production_gate(site: "Site") -> None:
             if op == "assistant":
                 data["question"] = "Why?"
             assert (await session.post("/v1/ai/" + op, json=data)).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "host,action,expected",
+    [
+        ("app.example", "agentready_scan", True),
+        ("other.example", "agentready_scan", False),
+        ("app.example", "other", False),
+        ("app.example", None, False),
+    ],
+)
+async def test_turnstile_origin_and_action(monkeypatch, host, action, expected):
+    from agentready.public import _verify_turnstile_remote
+
+    async def post(self, url, **kwargs):
+        assert url == "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+        return httpx.Response(
+            200, json={"success": True, "hostname": host, "action": action}
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    assert (
+        await _verify_turnstile_remote("fixture", "response", "app.example") is expected
+    )

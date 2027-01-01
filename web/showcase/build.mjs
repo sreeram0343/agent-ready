@@ -16,6 +16,9 @@ if (
   !/^https:\/\/[a-z0-9.-]+$/.test(origin)
 )
   throw Error("Expected an HTTPS scanner origin");
+const siteKey = process.env.PUBLIC_TURNSTILE_SITE_KEY || "";
+if (siteKey && !/^[A-Za-z0-9_-]{3,100}$/.test(siteKey))
+  throw Error("Invalid public site key");
 const result = await build({
   entryPoints: ["showcase/main.tsx"],
   bundle: true,
@@ -27,6 +30,7 @@ const result = await build({
   target: "es2022",
   define: {
     __SCAN_ORIGIN__: JSON.stringify(origin),
+    __VERIFY__: JSON.stringify(Boolean(siteKey)),
     "process.env.NODE_ENV": '"production"',
   },
 });
@@ -74,12 +78,35 @@ const allowedDist = [
   "sitemap.xml",
   "llms.txt",
   "favicon.svg",
+  "verify.html",
 ];
 if ((await readdir(dir)).some((name) => !allowedDist.includes(name)))
   throw Error("Unexpected file in web/dist");
 const script = result.outputFiles[0].contents;
 const hash = (bytes) =>
   "sha384-" + createHash("sha384").update(bytes).digest("base64");
+// Isolate the third-party widget from report data and the viewer CSP.
+// A disabled build replaces any earlier verification page.
+const relay = `window.done = token => {
+  const id = location.hash.slice(1);
+  if (!/^[0-9a-f-]{36}$/.test(id)) return;
+  const channel = new BroadcastChannel(id);
+  channel.postMessage(token);
+  channel.close();
+  window.close();
+};`;
+await writeFile(dir + "/verify.html", siteKey ? `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '${hash(relay)}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'">
+<title>Verify your scan | AgentReady</title></head>
+<body><main><h1>Verify your scan</h1>
+<p>This window closes after verification.</p>
+<div class="cf-turnstile" data-sitekey="${siteKey}" data-action="agentready_scan" data-callback="done"></div>
+<script>${relay}</script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" defer></script>
+</main></body></html>` : "<!doctype html><title>Verification disabled</title>");
 const js = hash(script),
   css = hash(stylesheet);
 const publicSite = "https://agentready-sreeram.vercel.app/";
