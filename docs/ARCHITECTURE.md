@@ -42,7 +42,7 @@ There is no asynchronous job retry or multi-tenant isolation.
 
 | Interface | Purpose |
 | --- | --- |
-| `POST /jobs` | Same approved origin and optional 1–100 page budget as scans. Returns 202 with id, state, scan_id and error. |
+| `POST /jobs` | Same approved origin and optional 1â€“100 page budget as scans. Returns 202 with id, state, scan_id and error. |
 | `GET /jobs/{id}` | Poll running, saving, completed, cancelled or failed. Read the completed scan by scan_id. |
 | `DELETE /jobs/{id}` | Cancel a running job. Returns 409 once saving starts or the job ends. |
 | `POST /scans` | Send `{"url":"https://example.org","max_pages":3}` for an approved origin. A 201 response contains the saved snapshot. |
@@ -124,24 +124,23 @@ and attaches SHA-384 integrity hashes to both assets. See the
 
 The browser posts an approved URL directly to the Render FastAPI factory
 in `agentready.public`. Operator routes (`/scans`, `/jobs`, `/docs`) remain
-disabled (`404`). The public service holds `GEMINI_API_KEY` server-side (never
-in Vercel or browser code) and protects Gemini usage with:
+disabled (`404`). The production scanner issues no AI or sharing capability.
+The offline test harness uses scoped HMAC-SHA256 capabilities on successful
+scans only, with a 900-second lifetime, constant-time comparison and a shared
+per-scan allowance across AI operations. Each operation resolves the server
+snapshot. Arbitrary client reports are rejected. Origin filtering is separate
+from authorization. A configured Turnstile verifier checks tokens before
+crawling. The browser challenge flow remains a release blocker.
 
-- Optional Cloudflare Turnstile verification (`TURNSTILE_SECRET_KEY`) on
-  `POST /v1/analyze` before crawling begins.
-- Short-lived HMAC-SHA256 scan capability tokens (900s TTL, issued only on scan
-  completion and checked with `hmac.compare_digest` before reserving AI budget).
-- Strict `extra="forbid"` schemas rejecting free-form report payloads on
-  `POST /v1/ai/analyze` and `POST /v1/ai/assistant`.
-- Minimal `GET /v1/ai/status` returning only `{"configured", "model"}`.
-- Per-client hashed-IP rate limits alongside global budgets and a persistent
-  daily token ceiling (`GEMINI_DAILY_TOKEN_LIMIT`) with kill switch (`GEMINI_ENABLED`).
+The operator client uses [durable reservations](SECURITY.md). Public status
+contains only availability and model. Rate limits and snapshot caches remain
+process-local. Use a single worker even with a Redis URL configured.
 
 Send JSON with a single `url` (and optional `turnstile_token`) field to
 `POST /v1/analyze` from an allowed origin. The response carries
 `X-Request-ID` and newline-delimited JSON. Read each `stage` through scoring,
 classification, task checks and verification. Terminal `complete` includes a
-scan with nullable score and `ai_token`. Terminal `error` can include a partial
+scan with nullable score. Terminal `error` can include a partial
 scan and message even on HTTP 200. Respect HTTP 429 and Retry-After.
 Closing the stream cancels the crawl. The client decodes UTF-8 across chunks,
 buffers incomplete lines and never substitutes a sample for a failed scan.

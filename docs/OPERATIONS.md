@@ -18,11 +18,9 @@ Do not include secrets in paths. Hosting providers may retain request metadata.
    Python 3.13, `ENVIRONMENT=production` and
    `PUBLIC_ORIGINS=https://agentready-sreeram.vercel.app,https://sreeram0343.github.io`.
    Set `MAX_PAGES=unlimited`, `CHECK_LLMS=false` and `RENDER_PAGES=0`.
-   For server-side Gemini reasoning on `/v1/ai/analyze` and `/v1/ai/assistant`,
-   also set `GEMINI_ENABLED=true`, `GEMINI_MODEL=gemini-2.5-flash`,
-   `GEMINI_DAILY_TOKEN_LIMIT=250000`, optional `TURNSTILE_SECRET_KEY`, and
-   `GEMINI_API_KEY` as a Render secret environment variable (never expose it to
-   Vercel or browser code).
+   Keep `GEMINI_ENABLED=false`. Do not provision a Gemini key on the public
+   service. Public AI and sharing are locked in production. Turnstile is
+   not ready for production until the viewer can supply a verified challenge.
    Keep auto-deploy disabled. Start one worker with this command.
 
    ```sh
@@ -47,7 +45,7 @@ Do not include secrets in paths. Hosting providers may retain request metadata.
 The single process admits 60 attempts and six scan starts per minute,
 two per target host, with two active slots. Limits reset on restart.
 Requests are limited to 8 KiB and public scans to 30 seconds.
-`MAX_PAGES=unlimited` removes the page count cutoff. Numeric budgets (1–100)
+`MAX_PAGES=unlimited` removes the page count cutoff. Numeric budgets (1â€“100)
 count attempts, excluding robots and sitemap requests. A crawl stops after a
 batch reaches 32 MiB of page bodies or 4 MiB of estimated URL storage.
 Sitemap traversal allows 16 XML documents. External paths and queries are

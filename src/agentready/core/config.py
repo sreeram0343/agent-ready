@@ -50,6 +50,10 @@ class Settings(BaseSettings):
 
     # Google Gemini API settings (server-side only; never exposed to clients)
     gemini_enabled: bool = False
+    gemini_daily_request_limit: int = Field(default=10, ge=0, le=10000)
+    gemini_monthly_request_limit: int = Field(default=100, ge=0, le=300000)
+    gemini_monthly_token_limit: int = Field(default=500000, ge=0, le=100000000)
+    gemini_max_concurrent_requests: int = Field(default=1, ge=1, le=4)
     gemini_per_scan_limit: int = Field(default=3, ge=1, le=10)
     gemini_api_key: SecretStr | None = None
     gemini_model: str = Field(default="gemini-2.5-flash", min_length=1, max_length=128)

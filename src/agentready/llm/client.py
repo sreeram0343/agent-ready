@@ -16,6 +16,7 @@ from agentready.core.exceptions import (
     LLMTimeoutError,
     LLMValidationError,
 )
+from agentready.core.ledger import Ledger
 from agentready.core.limits import Budget, DailyTokenBudget, InMemoryDailyBudget
 from agentready.core.logger import get_logger
 from agentready.evaluation.suggestions import Evidence
@@ -96,7 +97,9 @@ class OfficialGeminiBackend:
     def __init__(self, api_key: str) -> None:
         from google import genai
 
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(
+            api_key=api_key, http_options={"retry_options": {"attempts": 1}}
+        )
 
     async def generate(
         self,
@@ -150,6 +153,10 @@ class OfficialGeminiBackend:
         meta = getattr(response, "usage_metadata", None)
         prompt_tokens = int(getattr(meta, "prompt_token_count", 0) or 0)
         output_tokens = int(getattr(meta, "candidates_token_count", 0) or 0)
+        output_tokens = max(
+            output_tokens,
+            int(getattr(meta, "total_token_count", 0) or 0) - prompt_tokens,
+        )
         cached_tokens = int(getattr(meta, "cached_content_token_count", 0) or 0)
         raw_content = None
         candidates = getattr(response, "candidates", None) or []
@@ -181,8 +188,10 @@ class GeminiClient:
         backend: GeminiBackend | None = None,
         cache: ResponseCache | None = None,
         rate_limiter: Budget | None = None,
+        ledger: Ledger | None = None,
         daily_budget: DailyTokenBudget | None = None,
     ) -> None:
+        self.ledger = ledger
         self.settings = settings
         self.model = settings.gemini_model
         self.enabled = settings.gemini_enabled
@@ -204,7 +213,11 @@ class GeminiClient:
             return False
         if self._backend is not None:
             return True
-        return self.settings.gemini_configured
+        return (
+            self.ledger is not None
+            and self.settings.gemini_configured
+            and self.model == "gemini-2.5-flash"
+        )
 
     def _ensure_backend(self) -> GeminiBackend:
         if not self.configured:
@@ -215,6 +228,15 @@ class GeminiClient:
                 self.settings.gemini_api_key.get_secret_value().strip()
             )
         return self._backend
+
+    def daily_usage(self) -> int | None:
+        """Return unknown instead of zero when the budget store is unavailable."""
+        if self.ledger is None:
+            return self.daily_budget.used()
+        try:
+            return self.ledger.today()
+        except Exception:
+            return None
 
     def public_status(self) -> dict[str, Any]:
         """Minimal public status payload without telemetry or spend counters."""
@@ -233,7 +255,7 @@ class GeminiClient:
             "cache_entries": len(self.cache),
             "requests_per_minute": self.settings.gemini_requests_per_minute,
             "daily_token_limit": self.daily_budget.limit,
-            "daily_tokens_used": self.daily_budget.used(),
+            "daily_tokens_used": self.daily_usage(),
             "usage": self.usage.model_dump(),
         }
 
@@ -259,7 +281,9 @@ class GeminiClient:
                 max(0, max_run_tokens - run_usage.total_tokens),
             ),
         )
-        if not self.daily_budget.check(projected_tokens=projected):
+        if self.ledger is None and not self.daily_budget.check(
+            projected_tokens=projected
+        ):
             raise LLMRateLimitError("Daily Gemini token budget exceeded.")
         backend = self._ensure_backend()
         attempts = self.settings.gemini_max_retries + 1
@@ -271,6 +295,24 @@ class GeminiClient:
                 raise LLMRateLimitError(
                     f"Gemini rate limit reached. Retry after {wait}s."
                 )
+            # Reserve the remaining run allowance, never just expected output.
+            reservation = None
+            used = None
+            remaining = (
+                min(max_run_tokens, self.settings.gemini_max_run_tokens)
+                - run_usage.total_tokens
+            )
+            if self.ledger is not None:
+                try:
+                    reservation = await asyncio.to_thread(
+                        self.ledger.reserve, remaining
+                    )
+                except Exception:
+                    raise LLMRateLimitError("AI quota storage unavailable.") from None
+                if not reservation:
+                    raise LLMRateLimitError(
+                        "AI is paused or its allowance is exhausted."
+                    )
             started = perf_counter()
             try:
                 async with asyncio.timeout(self.settings.gemini_timeout_seconds):
@@ -284,7 +326,13 @@ class GeminiClient:
                         tools=tools,
                     )
                 elapsed = round((perf_counter() - started) * 1000)
-                self.daily_budget.record(turn.prompt_tokens + turn.output_tokens)
+                used = turn.prompt_tokens + turn.output_tokens
+                if self.ledger is None:
+                    self.daily_budget.record(used)
+                elif used > remaining or used <= 0:
+                    raise LLMRateLimitError(
+                        "Unable to confirm usage within the reserved budget."
+                    )
                 run_usage.record(
                     model=self.model,
                     prompt_tokens=turn.prompt_tokens,
@@ -330,6 +378,14 @@ class GeminiClient:
                     raise LLMError(
                         f"Gemini request failed ({type(exc).__name__})."
                     ) from None
+            finally:
+                if self.ledger is not None and reservation:
+                    try:
+                        await asyncio.to_thread(self.ledger.finish, reservation, used)
+                    except Exception:
+                        raise LLMRateLimitError(
+                            "AI quota settlement unavailable."
+                        ) from None
             run_usage.retries += 1
             self.usage.retries += 1
             backoff = min(4.0, (0.35 * (2**attempt)) + random.uniform(0.0, 0.2))

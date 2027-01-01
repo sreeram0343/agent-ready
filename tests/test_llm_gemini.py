@@ -680,3 +680,19 @@ async def test_daily_token_budget_persistence_and_kill_switch(tmp_path: Path) ->
     assert res2.provider == "fallback"
     assert not backend.calls
     engine.dispose()
+
+
+async def test_quota_storage_failure_prevents_provider(tmp_path: Path) -> None:
+    from agentready.core.ledger import Ledger
+
+    cfg = _settings(database_url=SecretStr(f"sqlite:///{tmp_path / 'empty.db'}"))
+    engine = storage.database(cfg)
+    backend = ScriptedBackend([])
+    _, report = _sample_report()
+    result = await run_agentic_audit(
+        report,
+        GeminiClient(cfg, backend=backend, ledger=Ledger(engine, cfg)),
+        target="https://atlas.example/",
+    )
+    assert result.provider == "fallback" and not backend.calls
+    engine.dispose()

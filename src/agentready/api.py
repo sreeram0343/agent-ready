@@ -25,12 +25,12 @@ from agentready.analyzer.scoring import Scorecard, score_page
 from agentready.analyzer.validator import validate_url
 from agentready.core.config import Settings, get_settings
 from agentready.core.exceptions import AgentReadyError
+from agentready.core.ledger import Ledger
 from agentready.core.limits import (
     MAX_BODY,
     BodyLimit,
     Budget,
     KeyedBudget,
-    SQLDailyBudget,
     hash_client_key,
     require_single_worker,
 )
@@ -154,8 +154,7 @@ def create_app(
         if item.strip()
     }
     engine = storage.database(config)
-    daily_budget = SQLDailyBudget(engine, config.gemini_daily_token_limit)
-    llm = gemini_client or GeminiClient(config, daily_budget=daily_budget)
+    llm = gemini_client or GeminiClient(config, ledger=Ledger(engine, config))
     busy = asyncio.Lock()
     jobs: dict[UUID, Job] = {}
     workers: dict[UUID, asyncio.Task[None]] = {}
@@ -319,6 +318,14 @@ def create_app(
             raise HTTPException(404, "Scan not found.")
         return Snapshot.model_validate(row)
 
+    @app.post("/ai/pause")
+    def pause_ai() -> dict[str, bool]:
+        """Stop new reservations across workers without exposing a remote enable action."""
+        if llm.ledger is None:
+            raise HTTPException(503, "Usage storage unavailable.")
+        llm.ledger.switch(False)
+        return {"paused": True}
+
     @app.get("/ai/status")
     def ai_status() -> dict[str, object]:
         return llm.status()
@@ -333,7 +340,7 @@ def create_app(
         return {
             "days": days,
             "daily_token_limit": llm.daily_budget.limit,
-            "daily_tokens_used": llm.daily_budget.used(),
+            "daily_tokens_used": llm.daily_usage(),
             "gemini_enabled": llm.enabled,
             "ledger": rows,
         }
@@ -361,7 +368,7 @@ def create_app(
             "llm_requests": llm.usage.requests,
             "llm_tokens_total": llm.usage.total_tokens,
             "llm_estimated_cost_usd": llm.usage.estimated_cost_usd,
-            "daily_tokens_used": llm.daily_budget.used(),
+            "daily_tokens_used": llm.daily_usage(),
             "daily_token_limit": llm.daily_budget.limit,
             "active_jobs": sum(j.state == "running" for j in jobs.values()),
         }
