@@ -110,6 +110,15 @@ await writeFile(dir + "/verify.html", siteKey ? `<!doctype html>
 const js = hash(script),
   css = hash(stylesheet);
 const publicSite = "https://agentready-sreeram.vercel.app/";
+const application = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "AgentReady",
+  url: publicSite,
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "Any",
+  description: "Check public pages for discoverability and semantic HTML.",
+});
 await writeFile(dir + "/report.js", script);
 await writeFile(dir + "/report.css", stylesheet);
 await writeFile(
@@ -151,6 +160,7 @@ await writeFile(
 <link rel="canonical" href="${publicSite}">
 <title>AgentReady · AI website readiness</title>
 <link rel="stylesheet" href="./report.css?v=${revision}" integrity="${css}">
+<script type="application/ld+json">${application}</script>
 <script defer src="./report.js?v=${revision}" integrity="${js}"></script>
 </head><body><div id="app">
 <main class="frame py-9">

@@ -31,6 +31,13 @@ async def verify(url: str, revision: str) -> None:
             await static.locator("link[rel=canonical]").get_attribute("href")
             == PUBLIC_URL
         )
+        metadata = json.loads(
+            await static.locator('script[type="application/ld+json"]').text_content()
+            or ""
+        )
+        assert metadata["@context"] == "https://schema.org"
+        assert metadata["@type"] == "WebApplication"
+        assert metadata["name"] == "AgentReady" and metadata["url"] == PUBLIC_URL
         await static.get_by_role(
             "link", name="Analyze a website with the AgentReady CLI"
         ).wait_for()

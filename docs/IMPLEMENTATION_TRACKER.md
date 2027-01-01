@@ -15,7 +15,7 @@ The local founder audit differs from the named PDF. No production changes author
 | P2-5 | P2 | Partial | api.py public.py | Redis setting cannot override worker guard | test_core.py | Process-local limits only |
 | P2-6 | P2 | Implemented | storage.py api.py | Opt-in age purge and transactional count limit | test_storage.py test_api.py | Temporary SQLite only |
 | P2-7 | P2 | Review | evidence.tsx | Withheld messages present | Baseline | Pending |
-| P2-8 | P2 | Review | build.mjs | Discovery files present. Live release gated | Baseline | Pending |
+| P2-8 | P2 | Partial | build.mjs | Static WebApplication JSON-LD and discovery files | check_public.py | Local artifact only, live scan awaits release |
 | P3-1 | P3 | Implemented | evaluation | Isolated fixture origin from browser module | test_crawler.py | Fresh process |
 | P3-2 | P3 | Review | crawler.py | Browser reuse present | Baseline | Pending |
 | P3-3 | P3 | Review | fetcher.py | Review pooling isolation | Baseline | Pending |
