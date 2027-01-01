@@ -166,9 +166,26 @@ async def verify(url: str, revision: str) -> None:
             # Exercise history on two fixture streams before any real network scan.
             fixtures = json.loads(Path("web/app/demo.json").read_text(encoding="utf-8"))
 
+            # Simulate revision skew and a compatible API with no real provider.
+            versions = iter(["old", "1"])
+
+            async def capability(route, request, versions=versions):
+                await route.fulfill(
+                    headers={
+                        "Access-Control-Allow-Origin": "*",
+                        "Access-Control-Expose-Headers": "X-AgentReady-AI",
+                        "X-AgentReady-AI": next(versions),
+                    },
+                    json={"configured": True, "model": "fixture"},
+                )
+
+            await page.route("**/v1/ai/status", capability)
+            await page.route("**/v1/ai/analyze", throttled)
+
             async def fixture(route, request, fixtures=fixtures):
                 sample = fixtures.pop()
                 sample["id"] = "fixture-" + sample["id"]
+                sample["ai_token"] = "fixture"
                 await route.fulfill(
                     status=200,
                     headers={"Access-Control-Allow-Origin": "*"},
@@ -179,12 +196,24 @@ async def verify(url: str, revision: str) -> None:
             for i in range(2):
                 await button.click()
                 await page.get_by_text("Live analysis", exact=False).wait_for()
-                await page.get_by_text(
-                    "AI assistance unavailable", exact=False
-                ).wait_for()
+                audit = page.get_by_role("button", name="Run AI audit", exact=True)
                 if not i:
+                    await page.get_by_text(
+                        "AI assistance unavailable", exact=False
+                    ).wait_for()
+                    assert not await audit.count()
                     await page.get_by_text("New scan").click()
+                else:
+                    await audit.click()
+                    await page.get_by_text(
+                        "AI allowance reached", exact=False
+                    ).wait_for()
+            await page.unroute("**/v1/ai/analyze")
+            await page.unroute("**/v1/ai/status")
+            await page.route("**/v1/ai/status", throttled)
             await page.get_by_label("Scan history").select_option("fixture-before")
+            await page.get_by_text("AI assistance unavailable", exact=False).wait_for()
+            await page.unroute("**/v1/ai/status")
             await page.get_by_text("New scan").click()
             await page.get_by_role("button", name="History", exact=True).click()
             await page.get_by_text("Clear history", exact=True).click()
