@@ -218,3 +218,31 @@ async def test_cancel_worker(
     assert (await client.delete(path)).json()["state"] == "cancelled"
     assert (await client.get(path)).json()["state"] == "cancelled"
     assert (await client.get("/scans")).json() == []
+
+
+async def test_capacity_preserves_history(
+    settings: Settings, site: "Site", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.scan_storage_limit = 1
+    engine = storage.database(settings)
+    storage.metadata.create_all(engine)
+    engine.dispose()
+    site.routes["/"] = "<title>Home</title>"
+    calls = []
+    monkeypatch.setattr(
+        storage, "purge_expired", lambda engine, days: calls.append(days)
+    )
+    async with connect(settings) as session:
+        session.headers["Authorization"] = (
+            "Bearer " + settings.api_token.get_secret_value()
+        )
+        first = await session.post("/scans", json={"url": "https://site.example"})
+        assert first.status_code == 201
+        assert (
+            await session.post("/scans", json={"url": "https://site.example"})
+        ).status_code == 507
+        assert (await session.get("/scans/" + first.json()["id"])).status_code == 200
+    assert calls == []
+    settings.scan_retention_purge_enabled = True
+    async with connect(settings):
+        assert calls == [settings.scan_retention_days]

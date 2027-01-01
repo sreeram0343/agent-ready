@@ -13,7 +13,7 @@ The local founder audit differs from the named PDF. No production changes author
 | P2-3 | P2 | Review | docs | Reconcile trust boundary | Baseline | Pending |
 | P2-4 | P2 | Review | logger.py api.py | JSON and metrics present. Review exposure | Baseline | Pending |
 | P2-5 | P2 | Partial | api.py public.py | Redis setting cannot override worker guard | test_core.py | Process-local limits only |
-| P2-6 | P2 | Review | storage.py | Review automatic purge and storage bounds | Baseline | Pending |
+| P2-6 | P2 | Implemented | storage.py api.py | Opt-in age purge and transactional count limit | test_storage.py test_api.py | Temporary SQLite only |
 | P2-7 | P2 | Review | evidence.tsx | Withheld messages present | Baseline | Pending |
 | P2-8 | P2 | Review | build.mjs | Discovery files present. Live release gated | Baseline | Pending |
 | P3-1 | P3 | Review | crawler.py | Lazy imports present. Check transitive imports | Baseline | Pending |

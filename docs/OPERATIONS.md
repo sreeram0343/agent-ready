@@ -174,3 +174,12 @@ containers and volume on exit.
 Use `docker compose down` to stop the stack and retain the database volume.
 Use a different Compose project and free API_PORT and WEB_PORT for parallel
 deployments. Default ports are 8000 and 3000.
+
+## Operator snapshot retention
+
+SCAN_STORAGE_LIMIT caps snapshot count (default 1000). A full store rejects
+new snapshots with HTTP 507 or a failed job. Monitor actual disk use separately.
+After approval and a verified backup, set SCAN_RETENTION_DAYS (default 90)
+and SCAN_RETENTION_PURGE_ENABLED=true for startup deletion of older snapshots.
+Reset the flag before the next restart for a one-time purge. This does not
+delete backups, shares or usage records.

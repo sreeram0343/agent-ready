@@ -19,6 +19,7 @@ from sqlalchemy import (
     and_,
     create_engine,
     delete,
+    func,
     insert,
     select,
     update,
@@ -81,10 +82,26 @@ def database(settings: Settings) -> Engine:
     )
 
 
-def save_scan(engine: Engine, target: str, report: dict[str, Any]) -> UUID:
+class StorageFull(Exception):
+    """Snapshot capacity reached without evicting earlier evidence."""
+
+
+def save_scan(
+    engine: Engine, target: str, report: dict[str, Any], *, limit: int = 1000
+) -> UUID:
     """Commit one complete report. Never store query strings or raw responses."""
     key = uuid4()
     with engine.begin() as connection:
+        # Serialize the count and insert even across independent API processes.
+        if engine.dialect.name == "sqlite":
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+        else:
+            connection.exec_driver_sql("LOCK TABLE scans IN SHARE ROW EXCLUSIVE MODE")
+        if (
+            connection.execute(select(func.count()).select_from(scans)).scalar_one()
+            >= limit
+        ):
+            raise StorageFull
         connection.execute(
             insert(scans).values(
                 id=key,

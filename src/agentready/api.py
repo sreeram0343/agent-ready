@@ -163,8 +163,12 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         configure_logging()
         try:
-            purged = await asyncio.to_thread(
-                storage.purge_expired, engine, config.scan_retention_days
+            purged = (
+                await asyncio.to_thread(
+                    storage.purge_expired, engine, config.scan_retention_days
+                )
+                if config.scan_retention_purge_enabled
+                else 0
             )
             if purged:
                 logger.info(
@@ -440,9 +444,16 @@ def create_app(
             # Keep blocking database work off the event loop and outside network I/O.
             if job:
                 job.state = "saving"
-            key = await asyncio.to_thread(
-                storage.save_scan, engine, url, report.model_dump(mode="json")
-            )
+            try:
+                key = await asyncio.to_thread(
+                    storage.save_scan,
+                    engine,
+                    url,
+                    report.model_dump(mode="json"),
+                    limit=config.scan_storage_limit,
+                )
+            except storage.StorageFull:
+                raise HTTPException(507, "Scan storage limit reached.") from None
             return await asyncio.to_thread(detail, key)
 
     @app.post("/scans", status_code=201)

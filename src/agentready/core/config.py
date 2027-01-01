@@ -73,6 +73,8 @@ class Settings(BaseSettings):
     turnstile_secret_key: SecretStr | None = None
     public_ai_token_secret: SecretStr | None = None
     redis_url: SecretStr | None = None
+    scan_storage_limit: int = Field(default=1000, ge=1, le=100000)
+    scan_retention_purge_enabled: bool = False
     scan_retention_days: int = Field(default=90, ge=1, le=3650)
 
     @property
