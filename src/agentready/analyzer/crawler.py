@@ -23,6 +23,7 @@ from agentready.core.logger import get_logger
 from agentready.evaluation.retrieval import restricted
 
 logger = get_logger(__name__)
+MAX_PAGE_BYTES_TOTAL = 32 * 1024 * 1024
 
 
 class Failure(BaseModel):
@@ -129,7 +130,7 @@ async def crawl(
     requested: dict[str, str] = {}
     frontier: deque[str] = deque()
     next_request = clock() + delay
-    remaining_bytes = 32 * 1024 * 1024
+    remaining_bytes = MAX_PAGE_BYTES_TOTAL
     remaining_urls = 4 * 1024 * 1024
 
     def discover(raw: str) -> None:
@@ -355,7 +356,7 @@ async def crawl(
         if not frontier:
             report.stop_reason = "robots_denied"
             return
-        width = 1 if delay or render_budget else settings.max_concurrency
+        width = 1 if delay or render_budget else mem_slots
         while frontier:
             # Only the current depth is eligible, even if a batch has spare capacity.
             level = len(frontier)
@@ -374,7 +375,13 @@ async def crawl(
                         active.append(group)
             while level:
                 urls: list[str] = []
-                while level and len(urls) < width:
+                # Reserve a full response for every sibling before scheduling.
+                # Completed batches return unused capacity through actual byte counts.
+                capacity = min(width, remaining_bytes // settings.max_response_bytes)
+                if not capacity:
+                    report.stop_reason = "response_size_limit"
+                    return
+                while level and len(urls) < capacity:
                     candidate = frontier.popleft()
                     level -= 1
                     if candidate in requested:

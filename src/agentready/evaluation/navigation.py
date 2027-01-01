@@ -14,8 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agentready.analyzer.parser import Page
 from agentready.core.exceptions import AnalysisError
-
-ORIGIN = "https://agentready.invalid"
+from agentready.evaluation import ORIGIN
 
 
 class Task(BaseModel):

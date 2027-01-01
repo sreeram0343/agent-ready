@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 from agentready.analyzer.parser import parse_html
 from agentready.analyzer.scoring import Scorecard, score_page
-from agentready.evaluation.navigation import ORIGIN
+from agentready.evaluation import ORIGIN
 
 
 class Evidence(BaseModel, frozen=True):

@@ -1,6 +1,8 @@
 """Integration tests for crawl ordering, policies and budgets."""
 
 import asyncio
+import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import httpx
@@ -338,3 +340,28 @@ def test_large_sitemap_index_is_bounded(site: "Site") -> None:
     assert len([url for url in site.calls if url.endswith(".xml")]) == 16
     assert report.warnings == ["sitemap_limit"]
     assert report.succeeded == 1
+
+
+def test_static_api_skips_browser_import() -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import agentready.public, sys; assert 'playwright' not in sys.modules",
+        ],
+        check=True,
+    )
+
+
+def test_reserve_sibling_bytes_before_fetch(
+    site: "Site", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed = links("/a", "/b")
+    monkeypatch.setattr(
+        "agentready.analyzer.crawler.MAX_PAGE_BYTES_TOTAL", 2_000_000 + len(seed)
+    )
+    site.routes.update({"/": seed, "/a": "A", "/b": "B"})
+    report = asyncio.run(scan())
+    assert report.stop_reason == "response_size_limit"
+    assert report.attempted == 2
+    assert "/a" in site.calls and "/b" not in site.calls

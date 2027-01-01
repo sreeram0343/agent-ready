@@ -16,7 +16,7 @@ The local founder audit differs from the named PDF. No production changes author
 | P2-6 | P2 | Implemented | storage.py api.py | Opt-in age purge and transactional count limit | test_storage.py test_api.py | Temporary SQLite only |
 | P2-7 | P2 | Review | evidence.tsx | Withheld messages present | Baseline | Pending |
 | P2-8 | P2 | Review | build.mjs | Discovery files present. Live release gated | Baseline | Pending |
-| P3-1 | P3 | Review | crawler.py | Lazy imports present. Check transitive imports | Baseline | Pending |
+| P3-1 | P3 | Implemented | evaluation | Isolated fixture origin from browser module | test_crawler.py | Fresh process |
 | P3-2 | P3 | Review | crawler.py | Browser reuse present | Baseline | Pending |
 | P3-3 | P3 | Review | fetcher.py | Review pooling isolation | Baseline | Pending |
 | P3-4 | P3 | Review | agent.py | Compaction present | Baseline | Pending |
@@ -25,7 +25,7 @@ The local founder audit differs from the named PDF. No production changes author
 | P3-7 | P3 | Review | Dockerfile compose.yaml | Migration service and pinned runtime present | Baseline | Pending |
 | P3-8 | P3 | Review | verify.yml | SHA pins and audits present. Check secret scanning | Baseline | Pending |
 | P3-9 | P3 | Review | requirements.lock | Empty requirements removed | Baseline | Pending |
-| P3-10 | P3 | Review | crawler.py | Semaphore present. Verify aggregate bytes | Baseline | Pending |
+| P3-10 | P3 | Partial | crawler.py | Reserve sibling HTML before dispatch | test_crawler.py | Page bodies only, no hosted RSS measurement |
 | F1 | F1 | Review | api.py | Ownership proof pending | Baseline | Pending |
 | F2 | F2 | Review | action.yml | Composite action present | Baseline | Pending |
 | F3 | F3 | Review | api.py | Monitoring awaits ownership | Baseline | Pending |
