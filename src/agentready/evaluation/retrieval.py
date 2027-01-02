@@ -366,12 +366,40 @@ def verify(page: Page, index: int, task: str, answer: str) -> bool:
     )
 
 
+def task_plan(kind: str, pages: list[Page]) -> tuple[str, ...]:
+    """Choose up to two extra tasks from page structure before searching."""
+    base = PURPOSES["commerce" if kind == "marketplace" else kind][1]
+    tasks = list(base)
+    for page in pages:
+        if restricted(page):
+            continue
+        headings = [h.text for h in page.headings if h.text]
+        cues = tokens(" ".join([urlsplit(page.url).path, *headings]))
+        # A price mentioned in prose alone is not a buying workflow.
+        if any(
+            re.search(r"\b(?:add to (?:cart|basket|bag)|buy now)\b", b, re.I)
+            for b in page.buttons
+        ):
+            tasks.extend(("product", "price"))
+        if cues & {"installation", "install", "setup"} and tokens(
+            " ".join(page.passages[:60])
+        ) & {"pip", "npm", "cargo", "brew", "yarn"}:
+            tasks.append("install")
+        if (
+            kind in {"government", "corporate"}
+            and len(pages) == 1
+            and urlsplit(page.url).path.strip("/")
+        ):
+            tasks.append("heading")
+    return tuple(dict.fromkeys(tasks))[: len(base) + 2]
+
+
 def task_terms(seed: Page) -> dict[str, set[str]]:
     """Use the provisional seed classification only for scheduling."""
     kind, _ = classify([seed])
     if kind == "unknown":
         return {}
-    tasks = PURPOSES["commerce" if kind == "marketplace" else kind][1]
+    tasks = task_plan(kind, [seed])
     return {task: tokens(_QUERIES[task]) for task in tasks}
 
 

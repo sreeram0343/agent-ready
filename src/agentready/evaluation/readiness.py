@@ -18,6 +18,7 @@ from agentready.evaluation.retrieval import (
     restricted,
     retrieve,
     sample,
+    task_plan,
     tokens,
 )
 
@@ -65,23 +66,30 @@ def evaluate(
     interstitials = {p.url for p in result.pages if restricted(p)}
     usable = [p for p in pages if p.url not in interstitials and p.passages]
     kind, signals = classify(usable)
-    purpose, plan = PURPOSES["commerce" if kind == "marketplace" else kind]
+    purpose, core = PURPOSES["commerce" if kind == "marketplace" else kind]
     if progress:
         progress("classified")
-    trials = []
-    measured = []
-    for task in plan if usable else ():
+    all_trials: list[Trial] = []
+    plan = task_plan(kind, usable) if usable else ()
+    for task in plan:
         trial = retrieve(task, usable)
         trial.baseline_rank = first_support(task, usable)
-        trials.append(trial)
-        # The same extractor can confirm a budget miss in the larger sample.
-        # It cannot establish independent truth for an unobserved answer.
-        if trial.status == "verified":
-            measured.append(True)
-        elif trial.baseline_rank is not None:
-            measured.append(False)
+        all_trials.append(trial)
         if progress:
             progress("task_checked")
+
+    def outcomes(items: list[Trial]) -> list[bool]:
+        # A failed search is measurable only when the reference found support.
+        return [
+            t.status == "verified"
+            for t in items
+            if t.status == "verified" or t.baseline_rank is not None
+        ]
+
+    # Additional tasks inform the trace and rates, never the core rubric.
+    trials = all_trials[: len(core)]
+    measured = outcomes(trials)
+    all_measured = outcomes(all_trials)
     # Comparing previously observed prices is supplemental evidence. An extra
     # trial generated only when it succeeded would inflate both success rates.
     for trial in trials:
@@ -103,7 +111,7 @@ def evaluate(
         limitations.append("empty_or_restricted_pages")
     if interstitials:
         limitations.append("suspected_access_screen")
-    if len(trials) > len(measured):
+    if len(all_trials) > len(all_measured):
         limitations.append("some_tasks_lack_verifiable_targets")
     if result.failed:
         limitations.append("inaccessible_pages")
@@ -353,16 +361,18 @@ def evaluate(
         architecture=architecture,
         sampled=[path(p) for p in pages],
         checks=checks,
-        trials=trials,
+        trials=all_trials,
         limitations=limitations,
         score=round(100 * sum(values) / len(values), 2) if enough else None,
         coverage=round(100 * len(values) / len(eligible), 2),
-        task_coverage=round(100 * len(measured) / len(trials), 2) if trials else None,
+        task_coverage=round(100 * len(all_measured) / len(all_trials), 2)
+        if all_trials
+        else None,
         task_success=round(
-            100 * sum(t.status == "verified" for t in trials) / len(trials), 2
+            100 * sum(t.status == "verified" for t in all_trials) / len(all_trials), 2
         )
-        if measured
+        if all_measured
         else None,
         latency_ms=round((perf_counter() - start) * 1000),
-        rejected_candidates=sum(t.rejected for t in trials),
+        rejected_candidates=sum(t.rejected for t in all_trials),
     )

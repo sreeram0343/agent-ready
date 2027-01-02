@@ -121,3 +121,28 @@ def test_unobservable_tasks_are_not_failures() -> None:
     assert result.classification == "education"
     assert result.task_coverage == 0
     assert result.task_success is None and result.score is None
+
+
+def test_secondary_tasks_depend_on_structure_not_verified_answers() -> None:
+    from agentready.evaluation.retrieval import task_plan
+
+    page = parse_html(
+        b"<h1>Permit office</h1><p>Fee $12</p>", "https://site.example/permits"
+    )
+    assert task_plan("government", [page]) == ("service", "heading")
+    assert task_plan("documentation", [page]) == ("install",)
+    page.buttons = ["Add to basket"]
+    assert task_plan("documentation", [page]) == ("install", "product", "price")
+    page.buttons = []
+    report = evaluate(CrawlReport(pages=[page], attempted=1))
+    assert report.score is None
+
+
+def test_install_signal_on_mixed_site() -> None:
+    from agentready.evaluation.retrieval import task_plan
+
+    page = parse_html(
+        b"<h2>Installation</h2><code>npm install widget</code>",
+        "https://site.example/sdk",
+    )
+    assert task_plan("saas", [page]) == ("feature", "price", "install")

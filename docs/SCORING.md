@@ -111,3 +111,12 @@ to outline continuity. Both checks grant proportional credit and require
 complete coverage to pass. Category weights remain unchanged. Version 1.0
 reports retain binary checks. Equal structural evidence can still tie.
 Page grades do not determine the separate site evaluation.
+
+### Supplemental task selection
+
+The planner can append two distinct tasks before retrieval. Purchase buttons
+suggest product and price, setup headings or paths with package-manager terms
+suggest installation, and individual government or corporate subpages suggest
+identifying the page topic. Task statistics include all trials. Only the
+original purpose-specific tasks contribute to the 2.2 site rubric and its
+minimum evidence test. Compare historical task rates only for matching plans.
