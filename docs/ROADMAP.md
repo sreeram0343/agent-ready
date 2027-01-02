@@ -109,3 +109,4 @@ the corresponding need appears.
 - [x] Resolve adjacent heading labels for lists, disclosures and links. Reject delivery costs.
 - [x] Wait for delayed hydration and a quiet DOM within a bounded replay window.
 - [x] Verify hydrated links in a fresh Chromium context with no network access.
+- [x] Separate external product and price references from single-page task predictions.

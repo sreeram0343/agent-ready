@@ -58,3 +58,21 @@ These are individual observations on changing websites. Run
 suite. Both positive journeys succeeded and five designed obstacles produced
 their expected outcomes. Outcome agreement was 7/7. This does not measure
 live JavaScript event handlers or arbitrary browser task success.
+
+### External catalog protocol
+
+Run `python -m agentready.evaluation.blind` explicitly, outside CI. Use the
+first five catalog cards on Books to Scrape, in source order. The budget
+is six sequential page attempts including the seed. A separate direct
+test visits the same five detail URLs individually under the same policy.
+Stop on restrictions. The initial discovery trial missed all five products,
+which motivated the separate direct protocol. Compare exact product
+titles and GBP prices. The agent only sees each individual detail page.
+Grade after prediction, retain missing cases and publish a reference digest.
+This tests two tasks on one external template. The source can change and
+catalog consistency does not establish independent human agreement.
+
+The first paired run reached 0/5 reference pages via discovery. Direct
+visits verified 5/5 prices and abstained on all five names. No wrong
+answers were emitted. Catalog SHA-256 for that run was
+`d54ab10e0c296a28a7656353e08e55b104bcfccf71adb09929afe53ddec2221d`.
