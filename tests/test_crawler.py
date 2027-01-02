@@ -365,3 +365,23 @@ def test_reserve_sibling_bytes_before_fetch(
     assert report.stop_reason == "response_size_limit"
     assert report.attempted == 2
     assert "/a" in site.calls and "/b" not in site.calls
+
+
+def test_deadline_prioritizes_study_targets_without_page_cap(site: "Site") -> None:
+    paths = [f"/archive/{i}" for i in range(199)]
+    site.routes.update({path: "archive" for path in paths})
+    site.routes["/"] = (
+        "<title>University admissions</title><h1>University</h1><p>Students explore courses and degree programs at the university.</p>"
+        + links(*paths)
+        + '<a href="/study/101">Courses</a><a href="/study/admissions">Apply</a>'
+    )
+    site.routes["/study/101"] = "Course: Computer Science"
+    site.routes["/study/admissions"] = "Admission requirements: High school diploma"
+
+    async def run() -> CrawlReport:
+        async with Fetcher(Settings(_env_file=None, max_concurrency=2)) as client:
+            return await crawl(URL, client, timeout=5)
+
+    result = asyncio.run(run())
+    assert result.discovered == 202
+    assert site.calls[3:5] == ["/study/101", "/study/admissions"]

@@ -20,7 +20,7 @@ from agentready.core.exceptions import (
     WebsiteTimeoutError,
 )
 from agentready.core.logger import get_logger
-from agentready.evaluation.retrieval import restricted
+from agentready.evaluation.retrieval import restricted, task_terms, tokens
 
 logger = get_logger(__name__)
 MAX_PAGE_BYTES_TOTAL = 32 * 1024 * 1024
@@ -133,7 +133,10 @@ async def crawl(
     remaining_bytes = MAX_PAGE_BYTES_TOTAL
     remaining_urls = 4 * 1024 * 1024
 
-    def discover(raw: str) -> None:
+    queries: dict[str, set[str]] = {}
+    priorities: dict[str, str] = {}
+
+    def discover(raw: str, label: str = "") -> None:
         """Deduplicate on enqueue, before consuming budget or creating tasks."""
         nonlocal remaining_urls
         if remaining_urls <= 0:
@@ -163,6 +166,12 @@ async def crawl(
             report.duplicates += 1
         else:
             frontier.append(url)
+            if queries:
+                terms = tokens(urlsplit(url).path + " " + label[:200])
+                for task, query in queries.items():
+                    if terms & query:
+                        priorities[url] = task
+                        break
 
     async def permitted_path(url: str) -> bool:
         """One clock covers page requests, sitemaps and all redirect hops."""
@@ -343,11 +352,13 @@ async def crawl(
                     report.pages.append(result)
                     completed.append(result)
             # Commit every completed sibling before a large link list can time out.
+            if urls == [seed] and completed:
+                queries.update(task_terms(completed[0]))
             for page in completed:
                 for index, link in enumerate(page.links, 1):
                     if index % 128 == 0:
                         await asyncio.sleep(0)
-                    discover(link.url)
+                    discover(link.url, link.text)
                     if remaining_urls <= 0:
                         break
 
@@ -360,13 +371,21 @@ async def crawl(
         while frontier:
             # Only the current depth is eligible, even if a batch has spare capacity.
             level = len(frontier)
-            if settings.max_pages and level > settings.max_pages - report.attempted:
-                # A finite budget samples one path per section before taking siblings.
+            if deadline is not None or (
+                settings.max_pages and level > settings.max_pages - report.attempted
+            ):
+                # Give each task one early opportunity without starving other sections.
+                first: dict[str, str] = {}
                 sections: dict[str, deque[str]] = {}
                 for link in frontier:
+                    task = priorities.get(link)
+                    if task and task not in first:
+                        first[task] = link
+                        continue
                     section = urlsplit(link).path.split("/")[1]
                     sections.setdefault(section, deque()).append(link)
                 frontier.clear()
+                frontier.extend(first.values())
                 active = deque(sections.values())
                 while active:
                     group = active.popleft()

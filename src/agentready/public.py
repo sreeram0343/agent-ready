@@ -453,7 +453,12 @@ def create_public_app(
                     async with Fetcher(limits) as client:
                         emit("checking_policy")
                         try:
-                            result = await crawl(url, client, progress=emit, timeout=30)
+                            result = await crawl(
+                                url,
+                                client,
+                                progress=emit,
+                                timeout=config.public_crawl_seconds,
+                            )
                         except AgentReadyError:
                             result = CrawlReport(
                                 stop_reason="policy_unavailable",

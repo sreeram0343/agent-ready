@@ -37,6 +37,7 @@ class Settings(BaseSettings):
         return value
 
     # Maximum waiting time for an HTTP response in seconds
+    public_crawl_seconds: int = Field(default=30, ge=5, le=60)
     request_timeout: float = Field(default=10.0, gt=0, le=60)
     connect_timeout: float = Field(default=5.0, gt=0, le=60)
     max_response_bytes: int = Field(default=2_000_000, ge=1, le=20_000_000)

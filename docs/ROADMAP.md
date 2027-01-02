@@ -103,3 +103,4 @@ the corresponding need appears.
 - [ ] Reassess F1 through F7 after the [security gates](IMPLEMENTATION_TRACKER.md).
 
 - [x] Separate page and check coverage and withhold unobservable task rates.
+- [x] Prioritize task links within each BFS depth under time or page limits.

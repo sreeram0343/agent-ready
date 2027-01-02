@@ -47,7 +47,7 @@ Do not include secrets in paths. Hosting providers may retain request metadata.
 
 The single process admits 60 attempts and six scan starts per minute,
 two per target host, with two active slots. Limits reset on restart.
-Requests are limited to 8 KiB and public scans to 30 seconds.
+Requests are limited to 8 KiB and the public crawl defaults to 30 seconds (PUBLIC_CRAWL_SECONDS, 5 to 60). Longer budgets increase slot occupancy. Check upstream timeouts before changing it.
 `MAX_PAGES=unlimited` removes the page count cutoff. Numeric budgets (1–100)
 count attempts, excluding robots and sitemap requests. A crawl stops after a
 batch reaches 32 MiB of page bodies or 4 MiB of estimated URL storage.

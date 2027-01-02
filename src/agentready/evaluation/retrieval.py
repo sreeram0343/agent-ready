@@ -35,8 +35,8 @@ _QUERIES = {
     "install": "install installation setup start pip npm cargo yarn",
     "project": "project work portfolio",
     "skills": "skills technologies stack",
-    "course": "course program degree",
-    "admission": "admission requirements eligibility",
+    "course": "course courses program programs programme programmes degree degrees",
+    "admission": "admission admissions requirements eligibility prerequisites",
     "feature": "feature capabilities tools",
     "date": "date news published posted article",
     "service": "service resident apply",
@@ -343,6 +343,15 @@ def verify(page: Page, index: int, task: str, answer: str) -> bool:
         bool(re.search(r"\b(?:" + _LABELS[task] + ")$", label.strip(), re.I))
         and value.strip() == answer
     )
+
+
+def task_terms(seed: Page) -> dict[str, set[str]]:
+    """Use the provisional seed classification only for scheduling."""
+    kind, _ = classify([seed])
+    if kind == "unknown":
+        return {}
+    tasks = PURPOSES["commerce" if kind == "marketplace" else kind][1]
+    return {task: tokens(_QUERIES[task]) for task in tasks}
 
 
 def retrieve(task: str, pages: list[Page], budget: int = 5) -> Trial:
