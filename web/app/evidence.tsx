@@ -92,6 +92,8 @@ export default function Evidence({
   const r = scan.report,
     e = r.evaluation;
   if (!e) return null;
+  // Older reports could present an unobservable search as a 0% failure.
+  const success = e.task_coverage === 0 ? null : e.task_success;
   const rows = r.urls?.length
     ? r.urls
     : r.pages.map((p) => ({
@@ -112,7 +114,13 @@ export default function Evidence({
             {e.classification} · {words(e.architecture)}
           </h2>
           <p className="muted">
-            {e.purpose} · {e.sampled.length} sampled
+            {e.purpose} / {e.sampled.length} sampled
+            {!!r.discovered && (
+              <span className="block">
+                Page coverage {((100 * r.pages.length) / r.discovered).toFixed(2)}%
+                {" "}({r.pages.length} analyzed / {r.discovered} discovered)
+              </span>
+            )}
           </p>
           {e.signals.length > 0 && (
             <small>Matched terms · {e.signals.join(", ")}</small>
@@ -128,8 +136,8 @@ export default function Evidence({
           </small>
         </div>
         <div>
-          <p className="label">Task success</p>
-          <h2>{e.task_success == null ? "—" : e.task_success + "%"}</h2>
+          <p className="label">Verified share of planned tasks</p>
+          <h2>{success == null ? "Unmeasured" : success + "%"}</h2>
           <small>
             {e.trials.filter((t) => t.status === "verified").length} verified /{" "}
             {e.trials.length} attempted
@@ -150,6 +158,10 @@ export default function Evidence({
             and at least 4 measured check categories.
           </p>
         )}
+        <p className="muted">
+          Retrieval searches saved pages without model inference. Unverified answers
+          are inconclusive unless the reference search found supporting evidence.
+        </p>
         {scan.notice && <p>{scan.notice}</p>}
         {e.limitations.length > 0 && (
           <p className="muted">

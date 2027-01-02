@@ -361,7 +361,7 @@ def evaluate(
         task_success=round(
             100 * sum(t.status == "verified" for t in trials) / len(trials), 2
         )
-        if trials
+        if measured
         else None,
         latency_ms=round((perf_counter() - start) * 1000),
         rejected_candidates=sum(t.rejected for t in trials),

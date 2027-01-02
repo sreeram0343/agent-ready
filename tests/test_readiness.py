@@ -110,3 +110,14 @@ def test_no_score_for_documentation_without_task_evidence() -> None:
     result = evaluate(CrawlReport(pages=[page], attempted=1))
     assert result.classification == "documentation" and result.score is None
     assert "no_observable_task_target" in result.limitations
+
+
+def test_unobservable_tasks_are_not_failures() -> None:
+    page = parse_html(
+        b"<title>University admissions</title><h1>University</h1><p>Students explore courses and degree programs at the university.</p>",
+        "https://school.example/",
+    )
+    result = evaluate(CrawlReport(pages=[page], attempted=1))
+    assert result.classification == "education"
+    assert result.task_coverage == 0
+    assert result.task_success is None and result.score is None

@@ -52,7 +52,7 @@ with restricted egress for untrusted scripts.
   least 40 passage characters and at least four numeric categories.
 - Coverage is numeric categories divided by eligible categories. Missing
   measurements lower coverage without subtracting points.
-- Task success is verified trials divided by planned trials. Task coverage
+- Task success is withheld if no trial has observable evidence. Otherwise it reports verified trials divided by planned trials, a lower bound. Task coverage
   is observable targets divided by those same trials. Both are null without
   trials. Incomplete retrieval can be PARTIAL with a null fraction when
   some targets cannot be verified. Compare the measured categories and

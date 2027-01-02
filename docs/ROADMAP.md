@@ -101,3 +101,5 @@ the corresponding need appears.
 - [ ] Verify provider terms, project quotas and hosted persistence with approval.
 - [ ] Verify a coordinated live rollout and rollback after release approval.
 - [ ] Reassess F1 through F7 after the [security gates](IMPLEMENTATION_TRACKER.md).
+
+- [x] Separate page and check coverage and withhold unobservable task rates.
