@@ -47,19 +47,25 @@ class Run(BaseModel):
     clicks: int = 0
 
 
-async def check_snapshot_link(pages: list[Page], snapshots: dict[str, str]) -> str:
+async def check_snapshot_link(
+    pages: list[Page], snapshots: dict[str, str], *, browser: Browser | None = None
+) -> str:
     """Replay one observed internal link without visiting the live destination."""
     destinations = {page.url: page for page in pages}
     for page in pages:
         start = urlsplit(page.url).path
-        if start not in snapshots or urlsplit(page.url).query or page.scripted:
+        if (
+            start not in snapshots
+            or urlsplit(page.url).query
+            or (page.scripted and page.static_chars is None)
+        ):
             continue
         for link in page.links:
             target = destinations.get(link.url)
             path = urlsplit(link.url).path
             if (
                 not target
-                or target.scripted
+                or (target.scripted and target.static_chars is None)
                 or not link.text
                 or path == start
                 or path not in snapshots
@@ -75,16 +81,20 @@ async def check_snapshot_link(pages: list[Page], snapshots: dict[str, str]) -> s
                 task = Task(
                     start=start, links=[link.text], destination=path, heading=heading
                 )
-                async with browser_session(sandbox=True) as browser:
+                origin = (
+                    urlsplit(page.url)._replace(path="", query="", fragment="").geturl()
+                )
+                # Reuse the process, but isolate each click test in a fresh context.
+                if browser is not None:
                     return (
                         await navigate(
-                            browser,
-                            task,
-                            snapshots,
-                            timeout=4,
-                            origin=urlsplit(page.url)
-                            ._replace(path="", query="", fragment="")
-                            .geturl(),
+                            browser, task, snapshots, timeout=4, origin=origin
+                        )
+                    ).outcome.value
+                async with browser_session(sandbox=True) as isolated:
+                    return (
+                        await navigate(
+                            isolated, task, snapshots, timeout=4, origin=origin
                         )
                     ).outcome.value
             except (ValueError, AnalysisError):

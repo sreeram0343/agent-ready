@@ -39,3 +39,22 @@ counts fell from one to zero. Classification F1 remained 0.9545.
 Holdout and challenge retained 14/14 and 15/15 adaptive answers.
 These are regression results after error analysis. A fresh blind sample
 is needed to estimate generalization.
+
+### Chromium validation with public HTML
+
+Local Playwright tests used a maximum of three pages, one concurrent
+fetch, two rendered pages and a 38-second crawl deadline. HTTPX fetched
+public content under robots and destination policy. Browser replay used
+only captured resources. No form submissions or provider calls were made.
+
+| Target | Observed evidence |
+| --- | --- |
+| https://sreeram0343.github.io/agent-ready/ | One page. Text rose from 191 to 201 characters. No eligible link pair. |
+| https://quotes.toscrape.com/js/ | Three pages. Seed text rose from 68 to 1419 characters. Browser link check succeeded. Publication date unobserved. |
+| https://docs.python.org/3/ | Three pages. Chromium reached /3/using/index.html and verified its heading after correcting inline spacing. One script unavailable. No installation command observed. |
+
+These are individual observations on changing websites. Run
+`python -m agentready.evaluation` for the controlled seven-case navigation
+suite. Both positive journeys succeeded and five designed obstacles produced
+their expected outcomes. Outcome agreement was 7/7. This does not measure
+live JavaScript event handlers or arbitrary browser task success.

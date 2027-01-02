@@ -121,3 +121,33 @@ def test_delayed_hydration_and_secondary_mutation() -> None:
     page = asyncio.run(run())
     assert page.passages == ["Ready", "Go"]
     assert page.links[0].url == URL + "go"
+
+
+def test_click_between_hydrated_pages(
+    site: "Site", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launches = []
+
+    def launch(**kwargs):
+        launches.append(kwargs)
+        return browser_session()
+
+    monkeypatch.setattr("agentready.evaluation.navigation.browser_session", launch)
+    site.routes.update(
+        {
+            "/": """<main></main><script>document.querySelector('main').innerHTML='<a href="/course" aria-label="Study">Go</a>'</script>""",
+            "/course": """<main></main><script>document.querySelector('main').innerHTML='<h1>Study options<a href="#study">#</a></h1>'</script>""",
+        }
+    )
+
+    async def run():
+        async with Fetcher(
+            Settings(_env_file=None, render_pages=2, max_pages=2)
+        ) as client:
+            return await crawl(URL, client)
+
+    result = asyncio.run(run())
+    assert result.browser_outcome == "success"
+    assert launches == [{"sandbox": True}]
+    assert site.calls.count("/course") == 1
+    assert "innerHTML" not in result.model_dump_json()

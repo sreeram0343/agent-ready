@@ -240,8 +240,19 @@ async def crawl(
             if shared_browser is None:
                 browser_cm = browser_session(sandbox=True)
                 shared_browser = await browser_cm.__aenter__()
+            # Preserve the hydrated DOM only in the crawl-local snapshot store.
+            path = urlsplit(doc.url).path
+
+            def capture(markup: str) -> None:
+                if path in snapshots and not urlsplit(doc.url).query:
+                    snapshots[path] = markup
+
             rendered = await replay(
-                shared_browser, doc, selected, settings.max_response_bytes
+                shared_browser,
+                doc,
+                selected,
+                settings.max_response_bytes,
+                capture=capture,
             )
             rendered.static_chars = sum(map(len, page.passages))
             rendered.scripted = True
@@ -474,7 +485,7 @@ async def crawl(
                     from agentready.evaluation.navigation import check_snapshot_link
 
                     report.browser_outcome = await check_snapshot_link(
-                        report.pages, snapshots
+                        report.pages, snapshots, browser=shared_browser
                     )
     except TimeoutError:
         report.stop_reason = "deadline"

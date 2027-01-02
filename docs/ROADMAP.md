@@ -108,3 +108,4 @@ the corresponding need appears.
 - [x] Version proportional link and heading checks while retaining historical grades.
 - [x] Resolve adjacent heading labels for lists, disclosures and links. Reject delivery costs.
 - [x] Wait for delayed hydration and a quiet DOM within a bounded replay window.
+- [x] Verify hydrated links in a fresh Chromium context with no network access.

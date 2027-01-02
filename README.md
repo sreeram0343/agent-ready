@@ -85,7 +85,11 @@ $url = Read-Host "Approved public website URL"
 The crawler reads robots.txt before requesting static HTML. Only 404 or 410
 means no policy. Other errors stop the scan. It follows links breadth-first
 through internal links and sitemap indexes. Optional isolated CLI replay
-uses `RENDER_PAGES` with Chromium. The public service always disables replay.
+uses `RENDER_PAGES` with Chromium. Replay waits up to 2.5 seconds for
+DOM stability after document load. The crawler can test one eligible link
+between captured pages in a fresh, script-disabled context. This verifies
+the snapshot path and visible heading. It cannot exercise live application
+handlers, authenticated flows or API-backed interactions. The public service always disables replay.
 The page limit counts attempts,
 including failed pages. Robots and redirect requests have separate limits.
 See `.env.example` for timeouts, response sizes and defaults.

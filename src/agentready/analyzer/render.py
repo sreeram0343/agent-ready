@@ -1,6 +1,7 @@
 """Optional isolated replay of a fetched document and approved script bytes."""
 
 import asyncio
+from collections.abc import Callable
 
 from playwright.async_api import Browser, Route
 
@@ -16,7 +17,12 @@ _POLICY = (
 
 
 async def replay(
-    browser: Browser, doc: Document, assets: dict[str, bytes], limit: int
+    browser: Browser,
+    doc: Document,
+    assets: dict[str, bytes],
+    limit: int,
+    *,
+    capture: Callable[[str], None] | None = None,
 ) -> Page:
     """The browser never fetches a URL. Only the crawler may acquire assets."""
     context = await browser.new_context(
@@ -88,6 +94,8 @@ async def replay(
             )
             if not markup or len(markup.encode()) > limit:
                 raise AnalysisError("Rendered DOM exceeds budget.")
+            if capture:
+                capture(markup)
             return await asyncio.to_thread(
                 parse_html, markup.encode(), doc.url, "utf-8"
             )

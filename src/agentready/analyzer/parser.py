@@ -261,11 +261,15 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
         language=_attr(soup.html, "lang") if soup.html else None,
         canonical_url=_resolve(base, _attr(canonical, "href")) if canonical else None,
         headings=[
-            Heading(level=int(tag.name[1]), text=_text(tag))
+            # Preserve adjacent inline text as Chromium does. Adding a space
+            # before a permalink changes an exact accessible-name match.
+            Heading(level=int(tag.name[1]), text=" ".join(tag.get_text().split()))
             for tag in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"])
         ],
         links=[
-            Link(url=target, text=_text(tag))
+            Link(
+                url=target, text=(_attr(tag, "aria-label") or "").strip() or _text(tag)
+            )
             for tag in soup.find_all(["a", "area"], href=True)
             if (target := _resolve(base, _attr(tag, "href")))
         ],
