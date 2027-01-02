@@ -178,6 +178,8 @@ def test_sitemap_indexes_and_policy(site: "Site") -> None:
         }
     )
     report = asyncio.run(scan())
+    assert report.sitemap and report.sitemap.parsed == 2
+    assert report.sitemap.entries == 4
     assert site.calls == [
         "/robots.txt",
         "/",
@@ -383,5 +385,6 @@ def test_deadline_prioritizes_study_targets_without_page_cap(site: "Site") -> No
             return await crawl(URL, client, timeout=5)
 
     result = asyncio.run(run())
+    assert result.sitemap and result.sitemap.missing == 1
     assert result.discovered == 202
     assert site.calls[3:5] == ["/study/101", "/study/admissions"]

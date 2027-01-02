@@ -60,6 +60,7 @@ export type Scan = Summary & {
         digest?: string | null;
       }[];
     } | null;
+    sitemap?: { attempted: number; parsed: number; missing: number; entries: number } | null;
     discovered?: number | null;
     skipped?: number | null;
     crawl_ms?: number;

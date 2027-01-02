@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, computed_field
 
 from agentready.analyzer.fetcher import USER_AGENT, Document, Fetcher
 from agentready.analyzer.parser import Page, parse_html
-from agentready.analyzer.sitemap import sitemap_pages
+from agentready.analyzer.sitemap import SitemapStats, sitemap_pages
 from agentready.analyzer.validator import validate_url
 from agentready.core.exceptions import (
     AgentReadyError,
@@ -52,6 +52,7 @@ class CrawlReport(BaseModel):
     duplicates: int = 0
     attempted: int = 0
     urls: list[Outcome] = Field(default_factory=list)
+    sitemap: SitemapStats | None = None
     warnings: list[str] = Field(default_factory=list)
     stop_reason: str = "frontier_exhausted"
     retries: int = 0
@@ -431,12 +432,14 @@ async def crawl(
                     return
                 if urls == [seed] and report.attempted != settings.max_pages:
                     try:
+                        report.sitemap = SitemapStats()
                         async for entry in sitemap_pages(
                             root,
                             rules.sitemaps,
                             fetcher,
                             permitted_path,
                             report.warnings,
+                            report.sitemap,
                         ):
                             discover(entry)
                             if remaining_urls <= 0:

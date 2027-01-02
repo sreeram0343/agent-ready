@@ -331,6 +331,7 @@
       "skipped": 0,
       "stop_reason": "frontier_exhausted",
       "urls": [],
+      "sitemap": null,
       "warnings": [],
       "evaluation": {
         "version": "2.2",
@@ -870,6 +871,7 @@
       "skipped": 0,
       "stop_reason": "frontier_exhausted",
       "urls": [],
+      "sitemap": null,
       "warnings": [],
       "evaluation": {
         "version": "2.2",

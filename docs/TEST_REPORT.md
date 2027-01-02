@@ -19,3 +19,13 @@ Use synthetic data only. Never point integration tests at an operator database.
 The static browser check mocks scanner responses. It cannot certify the
 deployed backend. The [operations guide](OPERATIONS.md) separates approved
 live checks from local tests.
+
+## Retrieval validation after crawl prioritization
+
+Run `python -m agentready.evaluation.accuracy` against the checked-in HTML splits.
+The 20 holdout fixtures returned 14/14 adaptive answers and six correct
+abstentions on direct queries. On the 24 validation fixtures classification
+precision was 1.0, recall 0.9130 and F1 0.9545 with zero false positives.
+Direct queries answered 13/18 correctly. Adaptive tasks answered 12/18.
+Repeated outputs matched on all 24. These small single-document tests do
+not measure live site coverage, browser interaction or provider inference.

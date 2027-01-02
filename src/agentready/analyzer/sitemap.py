@@ -7,12 +7,22 @@ from urllib.parse import urljoin
 
 import httpx
 from lxml import etree  # type: ignore[attr-defined]
+from pydantic import BaseModel
 
 from agentready.analyzer.fetcher import Fetcher, RequestPolicy
 from agentready.analyzer.validator import validate_url
 from agentready.core.exceptions import AgentReadyError, WebsiteFetchError
 
 _MAX_MAPS = 16
+
+
+class SitemapStats(BaseModel):
+    """Count documents separately from raw entries and unique crawl URLs."""
+
+    attempted: int = 0
+    parsed: int = 0
+    missing: int = 0
+    entries: int = 0
 
 
 def locations(body: bytes) -> tuple[bool, list[str]]:
@@ -37,6 +47,7 @@ async def sitemap_pages(
     fetcher: Fetcher,
     allowed: RequestPolicy,
     warnings: list[str],
+    stats: SitemapStats,
 ) -> AsyncIterator[str]:
     """Bound auxiliary work separately from the page budget, including index cycles."""
     pending: deque[str] = deque()
@@ -83,17 +94,21 @@ async def sitemap_pages(
         try:
             if url in visited:
                 continue
+            stats.attempted += 1
             doc = await fetcher.fetch(url, sitemap=True, allowed=permit)
             index_map, entries = await asyncio.to_thread(locations, doc.body)
         except WebsiteFetchError as exc:
             if exc.rate_limited or exc.status_code in {401, 403}:
                 raise
-            if exc.status_code not in (404, 410):
+            if exc.status_code in (404, 410):
+                stats.missing += 1
+            else:
                 warnings.append("sitemap_unavailable")
             continue
         except (AgentReadyError, ValueError, httpx.InvalidURL, etree.XMLSyntaxError):
             warnings.append("invalid_sitemap")
             continue
+        stats.parsed += 1
         for index, entry in enumerate(entries, 1):
             # A long list of repeated locations may otherwise monopolize the loop.
             if index % 128 == 0:
@@ -103,6 +118,7 @@ async def sitemap_pages(
                     break
             else:
                 try:
+                    stats.entries += 1
                     yield urljoin(doc.url, entry)
                 except ValueError:
                     warnings.append("invalid_location")

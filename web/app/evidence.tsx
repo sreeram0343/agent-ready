@@ -162,6 +162,12 @@ export default function Evidence({
           Retrieval searches saved pages without model inference. Unverified answers
           are inconclusive unless the reference search found supporting evidence.
         </p>
+        {r.sitemap && (
+          <p className="muted">
+            Sitemaps: {r.sitemap.parsed} parsed / {r.sitemap.attempted} attempted,
+            {" "}{r.sitemap.missing} missing, {r.sitemap.entries} page entries before filtering.
+          </p>
+        )}
         {scan.notice && <p>{scan.notice}</p>}
         {e.limitations.length > 0 && (
           <p className="muted">
@@ -229,6 +235,13 @@ export default function Evidence({
                     ? " · " + t.elapsed_ms + " ms"
                     : ""} · {t.inspected.join(" → ")}
                 </p>
+                {t.status !== "verified" && (
+                  <p className="muted">
+                    {t.baseline_rank != null
+                      ? "Support was present in the sample but retrieval missed it."
+                      : "No support found in the sample. The answer may exist outside it."}
+                  </p>
+                )}
                 {t.path && (
                   <p className="muted">
                     {t.comparison ??

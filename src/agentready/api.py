@@ -22,6 +22,7 @@ from agentready import storage
 from agentready.analyzer.crawler import CrawlReport, Outcome, crawl
 from agentready.analyzer.fetcher import Fetcher
 from agentready.analyzer.scoring import Scorecard, score_page
+from agentready.analyzer.sitemap import SitemapStats
 from agentready.analyzer.validator import validate_url
 from agentready.core.config import Settings, get_settings
 from agentready.core.exceptions import AgentReadyError
@@ -89,6 +90,7 @@ class Report(BaseModel):
     skipped: int | None = None
     stop_reason: str | None = None
     urls: list[Outcome] = Field(default_factory=list)
+    sitemap: SitemapStats | None = None
     warnings: list[str] = Field(default_factory=list)
     evaluation: Evaluation | None = None
     retries: int = 0
@@ -122,6 +124,7 @@ def summarize(
         skipped=result.skipped,
         stop_reason=result.stop_reason,
         urls=result.urls,
+        sitemap=result.sitemap,
         warnings=result.warnings,
     )
 

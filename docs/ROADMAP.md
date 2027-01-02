@@ -104,3 +104,4 @@ the corresponding need appears.
 
 - [x] Separate page and check coverage and withhold unobservable task rates.
 - [x] Prioritize task links within each BFS depth under time or page limits.
+- [x] Report sitemap document outcomes and explain missing retrieval evidence.
