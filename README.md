@@ -116,11 +116,11 @@ and [verification record](docs/TEST_REPORT.md) before considering integration.
 
 ## Interpreting scores
 
-Both scan formats include version 1.0 page scores. Discoverability checks title,
-description, canonical URL and at least one text link. Semantics checks language,
+Both scan formats include version 1.1 page scores. Discoverability checks title,
+description, canonical URL and the share of links with text. Semantics checks language,
 a single main landmark and one nonempty H1. It also checks heading jumps and
-missing alt attributes when those checks apply. Each category is the percentage
-of applicable checks passed. The two categories contribute equally to page diagnostics.
+missing alt attributes when those checks apply. Link text and heading continuity receive
+proportional credit within their categories. The two categories contribute equally to page diagnostics.
 The [2.2 site rubric](docs/SCORING.md) measures sampled evidence and task
 completion separately from coverage. A dash means insufficient evidence.
 Run `python -m agentready.evaluation.accuracy` to reproduce the 104 synthetic cases.

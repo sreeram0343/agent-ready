@@ -45,3 +45,19 @@ def test_site_average() -> None:
     pages = [parse_html(GOOD, URL), parse_html(b"", URL + "empty")]
     assert _report(CrawlReport(pages=pages))["site_score"] == 50
     assert _report(CrawlReport())["site_score"] is None
+
+
+def test_proportional_checks_and_legacy_replay() -> None:
+    from agentready.analyzer.scoring import Scorecard
+
+    scores = []
+    for count in (1, 2, 3):
+        body = GOOD + b'<a href="/guide"></a>' * count
+        card = score_page(parse_html(body, URL))
+        assert card.version == "1.1"
+        scores.append(card.overall)
+    assert 100 > scores[0] > scores[1] > scores[2]
+    partial = score_page(parse_html(GOOD + b"<h3>Topic</h3><h4>Example</h4>", URL))
+    assert partial.semantics == 87.5
+    legacy = Scorecard(version="1.0", findings=partial.findings)
+    assert legacy.semantics == 75

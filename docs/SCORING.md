@@ -103,3 +103,11 @@ freezing that revision. Further tuning requires fresh test data.
 These results measure single-page classification and extraction. Independent
 human labels, multilingual website captures, multiple browser runs and
 calibration against real task outcomes are needed for broader claims.
+
+### Page rubric 1.1
+
+Each link contributes to text coverage. Each adjacent heading pair contributes
+to outline continuity. Both checks grant proportional credit and require
+complete coverage to pass. Category weights remain unchanged. Version 1.0
+reports retain binary checks. Equal structural evidence can still tie.
+Page grades do not determine the separate site evaluation.

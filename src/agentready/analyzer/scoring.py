@@ -18,16 +18,24 @@ class Finding(BaseModel, frozen=True):
     passed: bool
     evidence: str
     recommendation: str | None
+    fraction: float | None = None
 
 
 class Scorecard(BaseModel, frozen=True):
     """Each applicable check has equal weight within its category."""
 
-    version: Literal["1.0"] = "1.0"
+    version: Literal["1.0", "1.1"] = "1.0"
     findings: tuple[Finding, ...]
 
     def _percent(self, category: Category) -> float:
-        checks = [f.passed for f in self.findings if f.category == category]
+        # Historical reports retain their original binary check results.
+        checks = [
+            f.fraction
+            if self.version == "1.1" and f.fraction is not None
+            else float(f.passed)
+            for f in self.findings
+            if f.category == category
+        ]
         return round(100 * sum(checks) / len(checks), 2)
 
     @computed_field
@@ -51,13 +59,19 @@ def score_page(page: Page) -> Scorecard:
     findings: list[Finding] = []
 
     def check(
-        category: Category, rule: str, passed: bool, evidence: str, fix: str
+        category: Category,
+        rule: str,
+        passed: bool,
+        evidence: str,
+        fix: str,
+        fraction: float | None = None,
     ) -> None:
         findings.append(
             Finding(
                 category=category,
                 rule=rule,
                 passed=passed,
+                fraction=fraction,
                 evidence=evidence,
                 recommendation=None if passed else fix,
             )
@@ -80,9 +94,10 @@ def score_page(page: Page) -> Scorecard:
     check(
         "discoverability",
         "links",
-        links > 0,
-        f"{links} text links",
-        "Provide a crawlable link with descriptive text.",
+        bool(links) and links == len(page.links),
+        f"{links} of {len(page.links)} links with text",
+        "Provide descriptive text for every crawlable link.",
+        links / len(page.links) if page.links else 0.0,
     )
 
     main = page.semantic_elements.get("main", 0)
@@ -118,6 +133,7 @@ def score_page(page: Page) -> Scorecard:
             not jumps,
             f"{jumps} skipped heading levels",
             "Nest headings without skipping levels.",
+            1 - jumps / (len(page.headings) - 1),
         )
     if page.images:
         missing = sum(image.alt is None for image in page.images)
@@ -128,4 +144,4 @@ def score_page(page: Page) -> Scorecard:
             f"{missing} of {len(page.images)} images missing alt",
             "Add alt text or use empty alt for decorative images.",
         )
-    return Scorecard(findings=tuple(findings))
+    return Scorecard(version="1.1", findings=tuple(findings))

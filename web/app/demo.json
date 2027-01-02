@@ -10,56 +10,63 @@
         {
           "path": "/",
           "score": {
-            "version": "1.0",
+            "version": "1.1",
             "findings": [
               {
                 "rule": "title",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "description",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "canonical",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "links",
                 "category": "discoverability",
                 "passed": true,
-                "evidence": "1 text links",
-                "recommendation": null
+                "evidence": "1 of 1 links with text",
+                "recommendation": null,
+                "fraction": 1.0
               },
               {
                 "rule": "main",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 main elements",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "h1",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 nonempty H1 headings",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "language",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "declared",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               }
             ],
             "discoverability": 100.0,
@@ -70,56 +77,63 @@
         {
           "path": "/guides",
           "score": {
-            "version": "1.0",
+            "version": "1.1",
             "findings": [
               {
                 "rule": "title",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "description",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "canonical",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "links",
                 "category": "discoverability",
                 "passed": true,
-                "evidence": "1 text links",
-                "recommendation": null
+                "evidence": "1 of 1 links with text",
+                "recommendation": null,
+                "fraction": 1.0
               },
               {
                 "rule": "main",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 main elements",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "h1",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 nonempty H1 headings",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "language",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "declared",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               }
             ],
             "discoverability": 100.0,
@@ -130,56 +144,63 @@
         {
           "path": "/reference",
           "score": {
-            "version": "1.0",
+            "version": "1.1",
             "findings": [
               {
                 "rule": "title",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "description",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "canonical",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "links",
                 "category": "discoverability",
                 "passed": true,
-                "evidence": "1 text links",
-                "recommendation": null
+                "evidence": "1 of 1 links with text",
+                "recommendation": null,
+                "fraction": 1.0
               },
               {
                 "rule": "main",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 main elements",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "h1",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 nonempty H1 headings",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "language",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "missing",
-                "recommendation": "Set the HTML lang attribute."
+                "recommendation": "Set the HTML lang attribute.",
+                "fraction": null
               }
             ],
             "discoverability": 100.0,
@@ -190,56 +211,63 @@
         {
           "path": "/pricing",
           "score": {
-            "version": "1.0",
+            "version": "1.1",
             "findings": [
               {
                 "rule": "title",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "description",
                 "category": "discoverability",
                 "passed": false,
                 "evidence": "missing or blank",
-                "recommendation": "Add a concise meta description."
+                "recommendation": "Add a concise meta description.",
+                "fraction": null
               },
               {
                 "rule": "canonical",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "links",
                 "category": "discoverability",
                 "passed": true,
-                "evidence": "1 text links",
-                "recommendation": null
+                "evidence": "1 of 1 links with text",
+                "recommendation": null,
+                "fraction": 1.0
               },
               {
                 "rule": "main",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 main elements",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "h1",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 nonempty H1 headings",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "language",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "missing",
-                "recommendation": "Set the HTML lang attribute."
+                "recommendation": "Set the HTML lang attribute.",
+                "fraction": null
               }
             ],
             "discoverability": 75.0,
@@ -250,70 +278,79 @@
         {
           "path": "/support",
           "score": {
-            "version": "1.0",
+            "version": "1.1",
             "findings": [
               {
                 "rule": "title",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "description",
                 "category": "discoverability",
                 "passed": false,
                 "evidence": "missing or blank",
-                "recommendation": "Add a concise meta description."
+                "recommendation": "Add a concise meta description.",
+                "fraction": null
               },
               {
                 "rule": "canonical",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "links",
                 "category": "discoverability",
                 "passed": true,
-                "evidence": "1 text links",
-                "recommendation": null
+                "evidence": "1 of 1 links with text",
+                "recommendation": null,
+                "fraction": 1.0
               },
               {
                 "rule": "main",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "0 main elements",
-                "recommendation": "Use one main landmark."
+                "recommendation": "Use one main landmark.",
+                "fraction": null
               },
               {
                 "rule": "h1",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 nonempty H1 headings",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "language",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "missing",
-                "recommendation": "Set the HTML lang attribute."
+                "recommendation": "Set the HTML lang attribute.",
+                "fraction": null
               },
               {
                 "rule": "heading_order",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "1 skipped heading levels",
-                "recommendation": "Nest headings without skipping levels."
+                "recommendation": "Nest headings without skipping levels.",
+                "fraction": 0.0
               },
               {
                 "rule": "alt",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "1 of 1 images missing alt",
-                "recommendation": "Add alt text or use empty alt for decorative images."
+                "recommendation": "Add alt text or use empty alt for decorative images.",
+                "fraction": null
               }
             ],
             "discoverability": 75.0,
@@ -508,63 +545,71 @@
         {
           "path": "/",
           "score": {
-            "version": "1.0",
+            "version": "1.1",
             "findings": [
               {
                 "rule": "title",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "description",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "canonical",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "links",
                 "category": "discoverability",
                 "passed": true,
-                "evidence": "1 text links",
-                "recommendation": null
+                "evidence": "1 of 1 links with text",
+                "recommendation": null,
+                "fraction": 1.0
               },
               {
                 "rule": "main",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 main elements",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "h1",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 nonempty H1 headings",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "language",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "missing",
-                "recommendation": "Set the HTML lang attribute."
+                "recommendation": "Set the HTML lang attribute.",
+                "fraction": null
               },
               {
                 "rule": "alt",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "1 of 1 images missing alt",
-                "recommendation": "Add alt text or use empty alt for decorative images."
+                "recommendation": "Add alt text or use empty alt for decorative images.",
+                "fraction": null
               }
             ],
             "discoverability": 100.0,
@@ -575,63 +620,71 @@
         {
           "path": "/guides",
           "score": {
-            "version": "1.0",
+            "version": "1.1",
             "findings": [
               {
                 "rule": "title",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "description",
                 "category": "discoverability",
                 "passed": false,
                 "evidence": "missing or blank",
-                "recommendation": "Add a concise meta description."
+                "recommendation": "Add a concise meta description.",
+                "fraction": null
               },
               {
                 "rule": "canonical",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "links",
                 "category": "discoverability",
                 "passed": true,
-                "evidence": "1 text links",
-                "recommendation": null
+                "evidence": "1 of 1 links with text",
+                "recommendation": null,
+                "fraction": 1.0
               },
               {
                 "rule": "main",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 main elements",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "h1",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 nonempty H1 headings",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "language",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "missing",
-                "recommendation": "Set the HTML lang attribute."
+                "recommendation": "Set the HTML lang attribute.",
+                "fraction": null
               },
               {
                 "rule": "alt",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "1 of 1 images missing alt",
-                "recommendation": "Add alt text or use empty alt for decorative images."
+                "recommendation": "Add alt text or use empty alt for decorative images.",
+                "fraction": null
               }
             ],
             "discoverability": 75.0,
@@ -642,70 +695,79 @@
         {
           "path": "/reference",
           "score": {
-            "version": "1.0",
+            "version": "1.1",
             "findings": [
               {
                 "rule": "title",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "description",
                 "category": "discoverability",
                 "passed": false,
                 "evidence": "missing or blank",
-                "recommendation": "Add a concise meta description."
+                "recommendation": "Add a concise meta description.",
+                "fraction": null
               },
               {
                 "rule": "canonical",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "links",
                 "category": "discoverability",
                 "passed": true,
-                "evidence": "1 text links",
-                "recommendation": null
+                "evidence": "1 of 1 links with text",
+                "recommendation": null,
+                "fraction": 1.0
               },
               {
                 "rule": "main",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "0 main elements",
-                "recommendation": "Use one main landmark."
+                "recommendation": "Use one main landmark.",
+                "fraction": null
               },
               {
                 "rule": "h1",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 nonempty H1 headings",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "language",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "missing",
-                "recommendation": "Set the HTML lang attribute."
+                "recommendation": "Set the HTML lang attribute.",
+                "fraction": null
               },
               {
                 "rule": "heading_order",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "1 skipped heading levels",
-                "recommendation": "Nest headings without skipping levels."
+                "recommendation": "Nest headings without skipping levels.",
+                "fraction": 0.0
               },
               {
                 "rule": "alt",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "1 of 1 images missing alt",
-                "recommendation": "Add alt text or use empty alt for decorative images."
+                "recommendation": "Add alt text or use empty alt for decorative images.",
+                "fraction": null
               }
             ],
             "discoverability": 75.0,
@@ -716,70 +778,79 @@
         {
           "path": "/pricing",
           "score": {
-            "version": "1.0",
+            "version": "1.1",
             "findings": [
               {
                 "rule": "title",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "description",
                 "category": "discoverability",
                 "passed": false,
                 "evidence": "missing or blank",
-                "recommendation": "Add a concise meta description."
+                "recommendation": "Add a concise meta description.",
+                "fraction": null
               },
               {
                 "rule": "canonical",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "links",
                 "category": "discoverability",
                 "passed": true,
-                "evidence": "1 text links",
-                "recommendation": null
+                "evidence": "1 of 1 links with text",
+                "recommendation": null,
+                "fraction": 1.0
               },
               {
                 "rule": "main",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "0 main elements",
-                "recommendation": "Use one main landmark."
+                "recommendation": "Use one main landmark.",
+                "fraction": null
               },
               {
                 "rule": "h1",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 nonempty H1 headings",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "language",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "missing",
-                "recommendation": "Set the HTML lang attribute."
+                "recommendation": "Set the HTML lang attribute.",
+                "fraction": null
               },
               {
                 "rule": "heading_order",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "1 skipped heading levels",
-                "recommendation": "Nest headings without skipping levels."
+                "recommendation": "Nest headings without skipping levels.",
+                "fraction": 0.0
               },
               {
                 "rule": "alt",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "1 of 1 images missing alt",
-                "recommendation": "Add alt text or use empty alt for decorative images."
+                "recommendation": "Add alt text or use empty alt for decorative images.",
+                "fraction": null
               }
             ],
             "discoverability": 75.0,
@@ -790,70 +861,79 @@
         {
           "path": "/support",
           "score": {
-            "version": "1.0",
+            "version": "1.1",
             "findings": [
               {
                 "rule": "title",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "description",
                 "category": "discoverability",
                 "passed": false,
                 "evidence": "missing or blank",
-                "recommendation": "Add a concise meta description."
+                "recommendation": "Add a concise meta description.",
+                "fraction": null
               },
               {
                 "rule": "canonical",
                 "category": "discoverability",
                 "passed": true,
                 "evidence": "present",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "links",
                 "category": "discoverability",
                 "passed": true,
-                "evidence": "1 text links",
-                "recommendation": null
+                "evidence": "1 of 1 links with text",
+                "recommendation": null,
+                "fraction": 1.0
               },
               {
                 "rule": "main",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "0 main elements",
-                "recommendation": "Use one main landmark."
+                "recommendation": "Use one main landmark.",
+                "fraction": null
               },
               {
                 "rule": "h1",
                 "category": "semantics",
                 "passed": true,
                 "evidence": "1 nonempty H1 headings",
-                "recommendation": null
+                "recommendation": null,
+                "fraction": null
               },
               {
                 "rule": "language",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "missing",
-                "recommendation": "Set the HTML lang attribute."
+                "recommendation": "Set the HTML lang attribute.",
+                "fraction": null
               },
               {
                 "rule": "heading_order",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "1 skipped heading levels",
-                "recommendation": "Nest headings without skipping levels."
+                "recommendation": "Nest headings without skipping levels.",
+                "fraction": 0.0
               },
               {
                 "rule": "alt",
                 "category": "semantics",
                 "passed": false,
                 "evidence": "1 of 1 images missing alt",
-                "recommendation": "Add alt text or use empty alt for decorative images."
+                "recommendation": "Add alt text or use empty alt for decorative images.",
+                "fraction": null
               }
             ],
             "discoverability": 75.0,
