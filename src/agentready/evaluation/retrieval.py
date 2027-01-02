@@ -206,6 +206,27 @@ def _field_matches(page: Page, index: int, task: str) -> bool:
         h.level == 1 and h.text == page.passages[index] for h in page.headings
     ):
         return False
+    # Catalogs may repeat the price in a tax table and omit purchase controls.
+    # Require a unique identifier and corroborate identity independently of price.
+    name = page.passages[index]
+    identity = [
+        value
+        for i, value in enumerate(page.passages)
+        if page.passage_labels.get(i, "").lower() in {"sku", "upc", "isbn", "gtin"}
+        and re.fullmatch(r"[\w.-]{3,64}", value)
+    ]
+    if (
+        len(identity) == 1
+        and sum(h.level == 1 for h in page.headings) == 1
+        and re.match(
+            re.escape(name) + r"(?:$|\s+[|–—-]\s+)", (page.title or "").strip(), re.I
+        )
+        and any(re.fullmatch(_PATTERNS["price"], text) for text in page.passages)
+        and any(
+            re.search(_PATTERNS["availability"], text, re.I) for text in page.passages
+        )
+    ):
+        return True
     # Avoid treating a category heading over multiple product cards as an item.
     return (
         sum(h.level == 1 for h in page.headings) == 1

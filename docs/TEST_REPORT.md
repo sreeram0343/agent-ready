@@ -94,3 +94,12 @@ accuracy estimates. Accordion and automatic tabs informed development.
 The last two pages were checked after the implementation was fixed. A missing
 transition can reflect incomplete offline resources. Do not interpret it as a
 website defect. No accessibility score changes depend on this observation.
+
+### Product discovery and identity regression
+
+On the same catalog digest and six-page discovery budget, coverage changed
+from 0/5 to 5/5 after card prioritization. Detail visits still abstained on
+names until the identifier check. Both routes then matched 5/5 names and
+5/5 prices. The catalog now informs development and is a regression set.
+The 24-case validation split retained 15/18 adaptive answers and zero false
+answers. These results do not establish performance on other stores.

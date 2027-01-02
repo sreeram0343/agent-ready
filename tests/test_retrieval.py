@@ -213,3 +213,19 @@ def test_local_heading_context_and_incidental_delivery_costs() -> None:
     assert retrieve("service", [page]).answer == "Reserve a room"
     assert retrieve("price", [page]).answer is None
     assert retrieve("course", [page]).answer is None
+
+
+def test_item_identity_without_cart_requires_matching_metadata() -> None:
+    html = """<title>Copper Kettle | Kitchen</title><h1>Copper Kettle</h1>
+    <p>$49</p><p>In stock</p><table><tr><th>SKU</th><td>K-100</td></tr></table>"""
+
+    def answer(body: str) -> str | None:
+        return retrieve(
+            "product", [parse_html(body.encode(), "https://store.example/")]
+        ).answer
+
+    assert answer(html) == "Copper Kettle"
+    assert answer(html.replace("SKU", "Color")) is None
+    assert answer(html.replace("Kettle |", "Pots |")) is None
+    assert answer(html + "<dl><dt>SKU</dt><dd>K-101</dd></dl>") is None
+    assert answer(html.replace("In stock", "Some products")) is None
