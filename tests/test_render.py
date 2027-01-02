@@ -151,3 +151,66 @@ def test_click_between_hydrated_pages(
     assert launches == [{"sandbox": True}]
     assert site.calls.count("/course") == 1
     assert "innerHTML" not in result.model_dump_json()
+
+
+def test_active_panel_isolated_and_bounded() -> None:
+    async def run() -> None:
+        async with browser_session() as browser:
+            for extra, expected in [
+                ("", "disclosure_revealed"),
+                ('form="purchase"', "no_eligible_control"),
+                ("disabled", "no_eligible_control"),
+            ]:
+                html = f"""<form id="purchase"></form>
+                <button {extra} aria-expanded="false" aria-controls="info">More</button>
+                <section id="info" hidden>New evidence</section>
+                <script>
+                document.querySelector('button').onclick = function() {{
+                    this.setAttribute('aria-expanded','true');
+                    document.querySelector('section').hidden=false;
+                    fetch('/write', {{method:'POST'}});
+                }}
+                </script>"""
+                outcomes = []
+                page = await replay(
+                    browser,
+                    Document(URL, html.encode(), "utf-8"),
+                    {},
+                    10000,
+                    interaction=outcomes.append,
+                )
+                assert outcomes == [expected]
+                assert "New evidence" not in page.passages
+                assert not browser.contexts
+
+    asyncio.run(run())
+
+
+def test_tab_requires_visible_panel_and_selected_state() -> None:
+    async def run() -> None:
+        async with browser_session() as browser:
+            for state, expected in [
+                ("true", "tab_revealed"),
+                ("false", "change_unverified"),
+            ]:
+                html = f"""<nav><button aria-controls="other" aria-expanded="false">Menu</button></nav>
+                <div hidden id="other">Navigation</div>
+                <main><button role="tab" aria-selected="false" aria-controls="info">Details</button>
+                <section hidden id="info" role="tabpanel">Information</section></main>
+                <script>
+                document.querySelector('main button').onclick = function() {{
+                    this.setAttribute('aria-selected','{state}');
+                    document.querySelector('section').hidden=false;
+                }}
+                </script>"""
+                outcomes = []
+                await replay(
+                    browser,
+                    Document(URL, html.encode(), "utf-8"),
+                    {},
+                    10000,
+                    interaction=outcomes.append,
+                )
+                assert outcomes == [expected]
+
+    asyncio.run(run())

@@ -1,9 +1,11 @@
 """Optional isolated replay of a fetched document and approved script bytes."""
 
 import asyncio
+import re
 from collections.abc import Callable
 
-from playwright.async_api import Browser, Route
+from playwright.async_api import Browser, Error, Route
+from playwright.async_api import Page as Tab
 
 from agentready.analyzer.fetcher import Document
 from agentready.analyzer.parser import Page, parse_html
@@ -16,6 +18,58 @@ _POLICY = (
 )
 
 
+async def probe_panel(tab: Tab) -> str:
+    """Click one non-form disclosure or tab and verify its associated panel."""
+    # Prefer content over global navigation and account menus.
+    main = tab.locator('main, [role="main"]')
+    scope = main.first if await main.count() else tab
+    candidates = scope.locator(
+        'button[aria-controls][aria-expanded="false"],'
+        'button[role="tab"][aria-controls][aria-selected="false"]'
+    )
+    start = tab.url
+    for index in range(min(12, await candidates.count())):
+        handle = await candidates.nth(index).element_handle(timeout=200)
+        # Pin the element so a rerender cannot retarget a positional locator.
+        key = await handle.evaluate("""b => {
+            const id = b.getAttribute("aria-controls");
+            if (b.form || b.closest("form,a,nav,[role=navigation],[contenteditable]") || b.disabled ||
+                b.getAttribute("aria-disabled") === "true" ||
+                b.hasAttribute("formaction") || b.hasAttribute("popovertarget") ||
+                !/^[a-zA-Z][a-zA-Z0-9_-]{0,99}$/.test(id || "")) return null;
+            return id;
+        }""")
+        if (
+            not isinstance(key, str)
+            or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,99}", key)
+            or not await handle.is_visible()
+        ):
+            continue
+        panel = tab.locator("#" + key)
+        if await panel.count() != 1 or await panel.is_visible():
+            continue
+        is_tab = await handle.get_attribute("role") == "tab"
+        if is_tab and await panel.get_attribute("role") != "tabpanel":
+            continue
+        attr = "aria-selected" if is_tab else "aria-expanded"
+        if await handle.get_attribute(attr) != "false":
+            continue
+        try:
+            await handle.click(timeout=800)
+            await panel.wait_for(state="visible", timeout=900)
+            if (
+                tab.url == start
+                and await handle.get_attribute(attr) == "true"
+                and await handle.get_attribute("aria-controls") == key
+                and (await panel.inner_text(timeout=250)).strip()
+            ):
+                return "tab_revealed" if is_tab else "disclosure_revealed"
+        except Error:
+            pass
+        return "change_unverified"
+    return "no_eligible_control"
+
+
 async def replay(
     browser: Browser,
     doc: Document,
@@ -23,6 +77,7 @@ async def replay(
     limit: int,
     *,
     capture: Callable[[str], None] | None = None,
+    interaction: Callable[[str], None] | None = None,
 ) -> Page:
     """The browser never fetches a URL. Only the crawler may acquire assets."""
     context = await browser.new_context(
@@ -33,11 +88,12 @@ async def replay(
         timezone_id="UTC",
     )
     document_served = False
+    locked = False
 
     async def serve(route: Route) -> None:
         nonlocal document_served
         request = route.request
-        if request.method == "GET":
+        if not locked and request.method == "GET":
             if (
                 request.resource_type == "document"
                 and request.url == doc.url
@@ -47,7 +103,14 @@ async def replay(
                 await route.fulfill(
                     body=doc.body,
                     content_type="text/html; charset=" + (doc.charset or "utf-8"),
-                    headers={"Content-Security-Policy": _POLICY},
+                    headers={
+                        "Content-Security-Policy": _POLICY
+                        + (
+                            "; sandbox allow-scripts allow-same-origin"
+                            if interaction
+                            else ""
+                        )
+                    },
                 )
                 return
             if request.resource_type == "script" and request.url in assets:
@@ -96,8 +159,23 @@ async def replay(
                 raise AnalysisError("Rendered DOM exceeds budget.")
             if capture:
                 capture(markup)
-            return await asyncio.to_thread(
+            page = await asyncio.to_thread(
                 parse_html, markup.encode(), doc.url, "utf-8"
             )
+            if interaction:
+                from agentready.evaluation.retrieval import restricted
+
+                # Preserve pre-click evidence. After this point even cached
+                # scripts and documents cannot be requested again.
+                locked = True
+                if restricted(page) or tab.url != doc.url:
+                    interaction("restricted")
+                else:
+                    try:
+                        async with asyncio.timeout(2):
+                            interaction(await probe_panel(tab))
+                    except (TimeoutError, Error):
+                        interaction("change_unverified")
+            return page
     finally:
         await context.close()

@@ -110,3 +110,4 @@ the corresponding need appears.
 - [x] Wait for delayed hydration and a quiet DOM within a bounded replay window.
 - [x] Verify hydrated links in a fresh Chromium context with no network access.
 - [x] Separate external product and price references from single-page task predictions.
+- [x] Add opt-in read-only Chromium checks for a single JavaScript disclosure or tab.

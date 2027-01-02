@@ -20,10 +20,10 @@ from agentready.evaluation.readiness import evaluate
 from agentready.llm import GeminiClient, run_agentic_audit
 
 
-async def _scan(url: str, settings: Settings) -> CrawlReport:
+async def _scan(url: str, settings: Settings, probe: bool = False) -> CrawlReport:
     """Keep socket cleanup inside the event loop, including on cancellation."""
     async with Fetcher(settings) as client:
-        return await crawl(url, client)
+        return await crawl(url, client, probe=probe, timeout=35 if probe else None)
 
 
 def _safe(value: Any) -> Any:
@@ -111,6 +111,8 @@ def _display(data: dict[str, Any]) -> None:
             print("  Fallback reason:", ai["fallback_reason"])
         for rec in ai.get("recommendations", [])[:5]:
             print(f"  [{rec['priority']}] {rec['title']}: {rec['action']}")
+    if data.get("interactive_outcome") != "not_requested":
+        print("Panel interaction", data["interactive_outcome"])
     print("Crawl stopped:", data["stop_reason"])
     for warning in data["warnings"]:
         print("Warning:", warning)
@@ -136,6 +138,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Run Gemini agentic reasoning over crawled evidence (falls back safely if unconfigured)",
     )
+    parser.add_argument(
+        "--probe-panel",
+        action="store_true",
+        help="Test one local JS panel on a single approved page",
+    )
     args = parser.parse_args(argv)
     try:
         configure_logging(stream=sys.stderr)
@@ -144,8 +151,10 @@ def main(argv: list[str] | None = None) -> int:
             options["max_pages"] = args.max_pages
         if args.concurrency is not None:
             options["max_concurrency"] = args.concurrency
+        if args.probe_panel:
+            options.update(max_pages=1, render_pages=1, check_llms=False)
         config = Settings.model_validate(options)
-        result = asyncio.run(_scan(args.url, config))
+        result = asyncio.run(_scan(args.url, config, args.probe_panel))
     except (AgentReadyError, httpx.InvalidURL, ValidationError, ValueError) as exc:
         # Avoid printing parser diagnostics that might contain the raw input.
         message = (

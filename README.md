@@ -170,3 +170,16 @@ Undefined rates are null. This evaluates selection and ordering, without
 assessing generated prose or calling a hosted model. The default fixtures
 yield 11 accepted proposals out of 11, covering 11 of 17 failed checks
 with first-choice agreement on one of four pages.
+
+### Read-only JavaScript check
+
+Run `python -m agentready APPROVED_URL --probe-panel --json` locally with
+sandboxed Chromium. The CLI limits this mode to one seed page. It fetches
+fresh HTML and same-origin scripts under crawler policy, then clicks at most
+one eligible non-form button inside a disposable offline context with the
+site's JavaScript active. No direct browser networking, authenticated state
+or form submissions are required. A tab or disclosure must change its ARIA
+state and reveal a previously hidden nonempty panel at the same URL.
+Check `interactive_outcome` separately from navigation and readiness.
+CSS-dependent controls and server-backed interactions can remain unverified.
+The public service does not enable this mode.

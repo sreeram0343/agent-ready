@@ -58,6 +58,7 @@ class CrawlReport(BaseModel):
     retries: int = 0
     llms: str = "not_checked"
     browser_outcome: str = "not_checked"
+    interactive_outcome: str = "not_requested"
     elapsed_ms: int = 0
     sample_limit: int = Field(default=12, exclude=True)
 
@@ -88,12 +89,15 @@ async def crawl(
     *,
     progress: Callable[[str], None] | None = None,
     timeout: float | None = None,
+    probe: bool = False,
 ) -> CrawlReport:
     """Crawl an approved origin using a caller-managed client."""
     seed = str(httpx.URL(validate_url(start)))
     origin = urlsplit(seed)[:2]
     settings = fetcher.settings
     report = CrawlReport(sample_limit=settings.sample_pages)
+    if probe:
+        report.interactive_outcome = "not_rendered"
 
     async def same_origin(url: str) -> bool:
         return urlsplit(url)[:2] == origin
@@ -247,12 +251,16 @@ async def crawl(
                 if path in snapshots and not urlsplit(doc.url).query:
                     snapshots[path] = markup
 
+            def record(outcome: str) -> None:
+                report.interactive_outcome = outcome
+
             rendered = await replay(
                 shared_browser,
                 doc,
                 selected,
                 settings.max_response_bytes,
                 capture=capture,
+                interaction=record if probe and doc.url == seed else None,
             )
             rendered.static_chars = sum(map(len, page.passages))
             rendered.scripted = True
