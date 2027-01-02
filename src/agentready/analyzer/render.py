@@ -56,7 +56,32 @@ async def replay(
             await context.route("**/*", serve)
             tab = await context.new_page()
             await tab.goto(doc.url, wait_until="domcontentloaded")
-            await tab.wait_for_timeout(450)
+            # An empty shell needs more time than a populated document. Keep a
+            # hard stop for perpetual spinners and continuously mutating pages.
+            await tab.evaluate("""() => new Promise(resolve => {
+                const root = document.documentElement;
+                let idle;
+                const finish = () => {
+                    observer.disconnect();
+                    clearTimeout(idle);
+                    clearTimeout(deadline);
+                    resolve();
+                };
+                const observe = () => {
+                    clearTimeout(idle);
+                    const body = document.body;
+                    const content = body?.innerText.trim();
+                    if (content && !/^loading[.\u2026 ]*$/i.test(content)
+                        && !body.querySelector('[aria-busy="true"]')) {
+                        idle = setTimeout(finish, 550);
+                    }
+                };
+                const observer = new MutationObserver(observe);
+                observer.observe(root, {subtree:true, childList:true, characterData:true,
+                    attributes:true, attributeFilter:["aria-busy","hidden"]});
+                const deadline = setTimeout(finish, 2500);
+                observe();
+            })""")
             markup = await tab.evaluate(
                 "(limit) => {const html=document.documentElement.outerHTML;return html.length<=limit ? html : null}",
                 limit,

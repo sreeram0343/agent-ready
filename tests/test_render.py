@@ -98,3 +98,26 @@ def test_section_sampling_and_retry(
     result = asyncio.run(run())
     assert [p.url for p in result.pages] == [URL, URL + "docs/a", URL + "jobs/c"]
     assert result.retries == 1 and result.attempted == 3
+
+
+def test_delayed_hydration_and_secondary_mutation() -> None:
+    async def run():
+        async with browser_session() as browser:
+            doc = Document(
+                URL,
+                b"""<main aria-busy="true">Loading...</main>
+                <script>
+                const root = document.querySelector("main");
+                setTimeout(() => {
+                  root.textContent = "Working";
+                  root.removeAttribute("aria-busy");
+                  setTimeout(() => root.innerHTML = "<h1>Ready</h1><a href='/go'>Go</a>", 200);
+                }, 700);
+                </script>""",
+                "utf-8",
+            )
+            return await replay(browser, doc, {}, 10000)
+
+    page = asyncio.run(run())
+    assert page.passages == ["Ready", "Go"]
+    assert page.links[0].url == URL + "go"
