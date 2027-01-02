@@ -175,7 +175,8 @@ with first-choice agreement on one of four pages.
 
 Run `python -m agentready APPROVED_URL --probe-panel --json` locally with
 sandboxed Chromium. The CLI limits this mode to one seed page. It fetches
-fresh HTML and same-origin scripts under crawler policy, then clicks at most
+fresh HTML, same-origin scripts and up to six same-origin stylesheets
+(2 MB retained CSS) under crawler policy, then clicks at most
 one eligible non-form button inside a disposable offline context with the
 site's JavaScript active. No direct browser networking, authenticated state
 or form submissions are required. A tab or disclosure must change its ARIA

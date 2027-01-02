@@ -68,6 +68,7 @@ class Page(BaseModel):
     passage_labels: dict[int, str] = Field(default_factory=dict, exclude=True)
     dates: list[str] = Field(default_factory=list, exclude=True)
     advertised: list[str] = Field(default_factory=list, exclude=True)
+    stylesheets: list[str] = Field(default_factory=list, exclude=True)
     scripts: list[str] = Field(default_factory=list, exclude=True)
     scripted: bool = False
     static_chars: int | None = None
@@ -249,6 +250,13 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
         advertised=_advertisements(soup, base),
         dates=[_text(tag) for tag in soup.select("time")],
         scripted=bool(scripts),
+        stylesheets=list(
+            dict.fromkeys(
+                target
+                for tag in soup.select('link[rel~="stylesheet" i][href]', limit=16)
+                if (target := _resolve(base, _attr(tag, "href")))
+            )
+        ),
         scripts=[
             target for tag in scripts if (target := _resolve(base, _attr(tag, "src")))
         ][:6],

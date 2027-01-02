@@ -169,6 +169,7 @@ class Fetcher:
         robots: bool = False,
         sitemap: bool = False,
         script: bool = False,
+        stylesheet: bool = False,
         markdown: bool = False,
         json_doc: bool = False,
         allowed: RequestPolicy | None = None,
@@ -185,6 +186,8 @@ class Fetcher:
                         "application/openapi+json",
                         "text/plain",
                     }
+                if stylesheet:
+                    media = {"text/css"}
                 if script:
                     media = {
                         "text/javascript",

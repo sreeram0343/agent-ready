@@ -13,7 +13,7 @@ from agentready.core.exceptions import AnalysisError
 
 _POLICY = (
     "default-src 'none'; script-src 'self' 'unsafe-inline'; "
-    "style-src 'unsafe-inline'; form-action 'none'; frame-src 'none'; "
+    "style-src 'self' 'unsafe-inline'; form-action 'none'; frame-src 'none'; "
     "base-uri 'self'; connect-src 'none'; worker-src 'none'"
 )
 
@@ -76,6 +76,7 @@ async def replay(
     assets: dict[str, bytes],
     limit: int,
     *,
+    styles: dict[str, bytes] | None = None,
     capture: Callable[[str], None] | None = None,
     interaction: Callable[[str], None] | None = None,
 ) -> Page:
@@ -112,6 +113,13 @@ async def replay(
                         )
                     },
                 )
+                return
+            if (
+                request.resource_type == "stylesheet"
+                and styles
+                and request.url in styles
+            ):
+                await route.fulfill(body=styles[request.url], content_type="text/css")
                 return
             if request.resource_type == "script" and request.url in assets:
                 await route.fulfill(

@@ -241,6 +241,27 @@ async def crawl(
                             return page
                         continue
                 selected[script] = assets[script]
+            styles: dict[str, bytes] = {}
+            if probe and doc.url == seed:
+                # CSS determines whether a panel is hidden. Never follow imports
+                # or let the browser download an arbitrary subresource.
+                budget = 2_000_000
+                local = [url for url in page.stylesheets if urlsplit(url)[:2] == origin]
+                for url in local[:6]:
+                    try:
+                        sheet = await fetcher.fetch(
+                            url, stylesheet=True, allowed=permitted_path
+                        )
+                    except WebsiteFetchError as exc:
+                        report.warnings.append("stylesheet_unavailable")
+                        if back_off(exc):
+                            return page
+                        continue
+                    budget -= len(sheet.body)
+                    if budget < 0:
+                        report.warnings.append("stylesheet_budget")
+                        break
+                    styles[url] = sheet.body
             if shared_browser is None:
                 browser_cm = browser_session(sandbox=True)
                 shared_browser = await browser_cm.__aenter__()
@@ -260,6 +281,7 @@ async def crawl(
                 selected,
                 settings.max_response_bytes,
                 capture=capture,
+                styles=styles,
                 interaction=record if probe and doc.url == seed else None,
             )
             rendered.static_chars = sum(map(len, page.passages))

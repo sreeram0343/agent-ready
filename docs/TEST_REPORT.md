@@ -76,3 +76,21 @@ The first paired run reached 0/5 reference pages via discovery. Direct
 visits verified 5/5 prices and abstained on all five names. No wrong
 answers were emitted. Catalog SHA-256 for that run was
 `d54ab10e0c296a28a7656353e08e55b104bcfccf71adb09929afe53ddec2221d`.
+
+### Active JavaScript checks
+
+Each run used fresh policy-checked content and `--probe-panel --json`.
+Chromium executed handlers in a disposable environment. The single click
+could only reveal local content. These are observations, not independent
+accuracy estimates. Accordion and automatic tabs informed development.
+
+| Public document | Observation |
+| --- | --- |
+| [W3C accordion](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/examples/accordion/) | disclosure_revealed |
+| [W3C automatic tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/) | tab_revealed |
+| [W3C manual tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-manual/) | tab_revealed |
+| [Radix UI tabs](https://www.radix-ui.com/primitives/docs/components/tabs) | change_unverified |
+
+The last two pages were checked after the implementation was fixed. A missing
+transition can reflect incomplete offline resources. Do not interpret it as a
+website defect. No accessibility score changes depend on this observation.

@@ -214,3 +214,40 @@ def test_tab_requires_visible_panel_and_selected_state() -> None:
                 assert outcomes == [expected]
 
     asyncio.run(run())
+
+
+def test_probe_loads_only_local_css(
+    site: "Site", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "agentready.evaluation.navigation.browser_session",
+        lambda **kw: browser_session(),
+    )
+    site.routes.update(
+        {
+            "/": """<link rel="stylesheet" href="https://external.example/foreign.css">
+        <link rel="stylesheet" href="/page.css">
+        <main><button role="tab" aria-selected="false" aria-controls="info">Details</button>
+        <section class="closed" role="tabpanel" id="info">Details</section></main>
+        <script>document.querySelector("button").onclick=function(){
+          document.getElementById("info").classList.remove("closed");
+          this.setAttribute("aria-selected","true");
+          fetch("/forbidden", {method:"POST"});
+        }</script>""",
+            "/page.css": httpx.Response(
+                200,
+                headers={"content-type": "text/css"},
+                text='@import "/more.css"; .closed{display:none}',
+            ),
+        }
+    )
+
+    async def run():
+        async with Fetcher(
+            Settings(_env_file=None, max_pages=1, render_pages=1)
+        ) as client:
+            return await crawl(URL, client, probe=True)
+
+    report = asyncio.run(run())
+    assert report.interactive_outcome == "tab_revealed"
+    assert site.calls == ["/robots.txt", "/", "/page.css"]
