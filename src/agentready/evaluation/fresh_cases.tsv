@@ -1,0 +1,10 @@
+https://automationexercise.com/product_details/1	product	Blue Top
+https://www.raspberrypi.com/products/raspberry-pi-5/	product	Raspberry Pi 5
+https://www.lush.com/uk/en/p/intergalactic-bath-bomb	product	Intergalactic
+https://www.adafruit.com/product/3400	product	Adafruit Feather nRF52 Bluefruit LE - nRF52832
+https://www.djangoproject.com/download/	install	python -m pip install Django
+https://pypi.org/project/httpx/	install	pip install httpx
+https://www.usa.gov/register-to-vote	heading	How to register to vote
+https://www.un.org/en/about-us/universal-declaration-of-human-rights	heading	Universal Declaration of Human Rights
+https://www.britannica.com/science/photosynthesis	heading	photosynthesis
+https://www.mozilla.org/en-US/about/manifesto/	heading	The Mozilla Manifesto

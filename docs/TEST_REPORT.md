@@ -150,3 +150,30 @@ retrieved passage digests matched the earlier run. Scrapeme now matched
 the product name, and GOV.UK and IANA now matched the directed heading
 through the planner too. pytest abstained. Demoblaze and OpenLearn remained
 missing. This comparison is a regression check, not blind validation.
+
+### Second field cohort
+
+Run `python -m agentready.evaluation.fresh` for the second ten-host check.
+The cases and candidate answers were fixed locally before implementation.
+SHA-256 of the CRLF-normalized manifest is
+`2e1d760e844e7ad8c84d3859171cb66199773b08a6191ac33dec3fd0d5180d16`.
+The first run used the evaluator from f7e044a and the unchanged field grader.
+See [the recorded rows and passage hashes](FIELD_RESULTS.jsonl).
+No tuning followed this run. The author supplied the labels, so independent
+human review is still needed. Reruns are regression evidence.
+
+| First-run result | Directed | Adaptive |
+| --- | ---: | ---: |
+| Match | 3 | 2 |
+| Mismatch | 1 | 1 |
+| Not planned | 0 | 1 |
+| Reference unconfirmed | 1 | 1 |
+| Missing | 5 | 5 |
+
+Lush and PyPI matched in both modes. Mozilla matched only the directed
+heading request. Django differed from the expected command. Exact matching
+can reject valid alternatives. Adafruit's expected string was absent from
+sampled passages. Raspberry Pi and Britannica returned 403. Policy was
+unavailable for Automation Exercise, USA.gov and the UN. Of four new
+product targets only one yielded a confirmed reference. This is insufficient
+to estimate general product accuracy or a blind improvement over baseline.

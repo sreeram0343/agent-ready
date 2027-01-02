@@ -1,0 +1,10 @@
+{"adaptive": "missing", "direct": "missing", "stop": "policy_unavailable", "task": "product", "url": "https://automationexercise.com/product_details/1"}
+{"adaptive": "missing", "direct": "missing", "stop": "403", "task": "product", "url": "https://www.raspberrypi.com/products/raspberry-pi-5/"}
+{"adaptive": "match", "classification": "commerce", "direct": "match", "passages_sha256": "fc150aa0d75ed87f73d670b1eb82a880516b42fc2fc4ccdbdfb2d7809d41e12e", "stop": "page_limit", "task": "product", "url": "https://www.lush.com/uk/en/p/intergalactic-bath-bomb"}
+{"adaptive": "reference_unconfirmed", "classification": "commerce", "direct": "reference_unconfirmed", "passages_sha256": "b005b96d646d46fb24f440df0972ce00e18bcd6a6bd7824b678f01e562bd73ac", "stop": "page_limit", "task": "product", "url": "https://www.adafruit.com/product/3400"}
+{"adaptive": "mismatch", "classification": "documentation", "direct": "mismatch", "passages_sha256": "75b4eeb605387e4ecbd5abe77c7830d4a34518f8bec348242aaed956d4d0d696", "stop": "page_limit", "task": "install", "url": "https://www.djangoproject.com/download/"}
+{"adaptive": "match", "classification": "documentation", "direct": "match", "passages_sha256": "2a4f04a2425dcb492b9150600523ddb2640012e959093a2213505c67abff0cf8", "stop": "page_limit", "task": "install", "url": "https://pypi.org/project/httpx/"}
+{"adaptive": "missing", "direct": "missing", "stop": "policy_unavailable", "task": "heading", "url": "https://www.usa.gov/register-to-vote"}
+{"adaptive": "missing", "direct": "missing", "stop": "policy_unavailable", "task": "heading", "url": "https://www.un.org/en/about-us/universal-declaration-of-human-rights"}
+{"adaptive": "missing", "direct": "missing", "stop": "403", "task": "heading", "url": "https://www.britannica.com/science/photosynthesis"}
+{"adaptive": "not_planned", "classification": "saas", "direct": "match", "passages_sha256": "e74d4be308747616dedcc4c91a24013eb57e6db6a735758a5b6c2a44345c4d4a", "stop": "page_limit", "task": "heading", "url": "https://www.mozilla.org/en-US/about/manifesto/"}

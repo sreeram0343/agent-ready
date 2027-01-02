@@ -201,3 +201,7 @@ Run `python -m agentready.evaluation.field` for the nine-host static
 trial and `python -m agentready.evaluation.blind` for the catalog regression.
 Both make public requests and are excluded from automated tests.
 See [test results and limitations](docs/TEST_REPORT.md).
+
+Run `python -m agentready.evaluation.fresh` for the separate ten-host
+cohort. Its manifest digest and [initial results](docs/FIELD_RESULTS.jsonl)
+are retained for comparison. The original nine-host runner is unchanged.
