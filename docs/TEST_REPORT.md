@@ -141,3 +141,12 @@ targets. Seven documents were analyzed. OpenLearn policy could not be
 verified. Demoblaze yielded no parsed document. Neither was retried outside
 the crawler. A heading match on W3C came from the unknown-purpose fallback.
 No extraction rules were changed after observing these outcomes.
+
+### Nine-site regression after planning and product changes
+
+The unchanged field runner returned six directed and six adaptive matches
+out of nine targets, previously five and three respectively. The seven
+retrieved passage digests matched the earlier run. Scrapeme now matched
+the product name, and GOV.UK and IANA now matched the directed heading
+through the planner too. pytest abstained. Demoblaze and OpenLearn remained
+missing. This comparison is a regression check, not blind validation.

@@ -69,6 +69,7 @@ class Page(BaseModel):
     passage_labels: dict[int, str] = Field(default_factory=dict, exclude=True)
     dates: list[str] = Field(default_factory=list, exclude=True)
     advertised: list[str] = Field(default_factory=list, exclude=True)
+    item_names: list[str] = Field(default_factory=list, exclude=True)
     product_links: set[str] = Field(default_factory=set, exclude=True)
     stylesheets: list[str] = Field(default_factory=list, exclude=True)
     scripts: list[str] = Field(default_factory=list, exclude=True)
@@ -262,6 +263,14 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
     scripts = soup.select('script:not([type="application/ld+json" i])')
     passages, passage_labels = _passages(soup.body or soup)
     return Page(
+        item_names=[
+            _text(tag)
+            for tag in soup.select('[itemprop~="name"]')
+            if (scope := tag.find_parent(attrs={"itemscope": True})) is not None
+            and _attr(scope, "itemtype")
+            in {"https://schema.org/Product", "http://schema.org/Product"}
+            and _text(tag)
+        ],
         product_links=_product_links(soup, base),
         passages=passages,
         passage_labels=passage_labels,

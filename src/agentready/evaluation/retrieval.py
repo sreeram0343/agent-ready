@@ -191,6 +191,25 @@ def propose(task: str, text: str) -> str | None:
     return match[0] if match else None
 
 
+def product_names(page: Page) -> set[str]:
+    """Read only top-level products and graph members, never nested recommendations."""
+    names = {n.casefold() for n in page.item_names}
+    for block in page.structured_data:
+        nodes = block if isinstance(block, list) else [block]
+        graph = block.get("@graph") if isinstance(block, dict) else None
+        if isinstance(graph, list):
+            nodes = [block, *graph]
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            types = node.get("@type")
+            kinds = types if isinstance(types, list) else [types]
+            name = node.get("name")
+            if "Product" in kinds and isinstance(name, str) and name.strip():
+                names.add(" ".join(name.split()).casefold())
+    return names
+
+
 def _field_matches(page: Page, index: int, task: str) -> bool:
     """An adjacent value needs a short, explicit label or a single-item purchase context."""
     label = page.passage_labels.get(index, "")
@@ -202,13 +221,22 @@ def _field_matches(page: Page, index: int, task: str) -> bool:
         re.I,
     ):
         return True
-    if task != "product" or not any(
-        h.level == 1 and h.text == page.passages[index] for h in page.headings
-    ):
+    if task != "product":
+        return False
+    name = page.passages[index]
+    if not any(h.level in {1, 2} and h.text == name for h in page.headings):
+        return False
+    # A structured name must agree with visible heading text. Multiple
+    # products are ambiguous and conflicting metadata vetoes a guess.
+    names = product_names(page)
+    if names:
+        primary = [h.text for h in page.headings if h.level == 1]
+        primary = primary or [h.text for h in page.headings if h.level == 2]
+        return names == {name.casefold()} and primary == [name]
+    if not any(h.level == 1 and h.text == name for h in page.headings):
         return False
     # Catalogs may repeat the price in a tax table and omit purchase controls.
     # Require a unique identifier and corroborate identity independently of price.
-    name = page.passages[index]
     identity = [
         value
         for i, value in enumerate(page.passages)
@@ -375,6 +403,8 @@ def task_plan(kind: str, pages: list[Page]) -> tuple[str, ...]:
             continue
         headings = [h.text for h in page.headings if h.text]
         cues = tokens(" ".join([urlsplit(page.url).path, *headings]))
+        if len(product_names(page)) == 1:
+            tasks.append("product")
         # A price mentioned in prose alone is not a buying workflow.
         if any(
             re.search(r"\b(?:add to (?:cart|basket|bag)|buy now)\b", b, re.I)

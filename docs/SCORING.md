@@ -120,3 +120,9 @@ suggest installation, and individual government or corporate subpages suggest
 identifying the page topic. Task statistics include all trials. Only the
 original purpose-specific tasks contribute to the 2.2 site rubric and its
 minimum evidence test. Compare historical task rates only for matching plans.
+
+When product metadata supplies a unique name, a matching primary heading
+and an extracted passage must support it. The verifier reads top-level
+Product objects and JSON-LD graph members, plus name properties scoped to
+a Product in microdata. Multiple distinct names prevent heading-based
+identification. Structured data alone cannot verify the answer.

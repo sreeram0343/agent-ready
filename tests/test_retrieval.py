@@ -229,3 +229,41 @@ def test_item_identity_without_cart_requires_matching_metadata() -> None:
     assert answer(html.replace("Kettle |", "Pots |")) is None
     assert answer(html + "<dl><dt>SKU</dt><dd>K-101</dd></dl>") is None
     assert answer(html.replace("In stock", "Some products")) is None
+
+
+def test_product_metadata_needs_visible_agreement() -> None:
+    import json
+
+    from agentready.evaluation.retrieval import task_plan
+
+    def item(heading: str, *names: str):
+        graph = [{"@type": ["Product", "Thing"], "name": name} for name in names]
+        html = (
+            heading
+            + '<script type="application/ld+json">'
+            + json.dumps({"@graph": graph})
+            + "</script>"
+        )
+        return parse_html(html.encode(), "https://store.example/listing")
+
+    detail = item("<h2>Portable Lamp</h2>", "Portable Lamp")
+    assert "product" in task_plan("corporate", [detail])
+    assert retrieve("product", [detail]).answer == "Portable Lamp"
+    for page in [
+        item("<p>Portable Lamp</p>", "Portable Lamp"),
+        item("<h1>Collection</h1><h2>Lamp</h2>", "Lamp"),
+        item("<h1>Lamp</h1>", "Lamp", "Chair"),
+        item("<h1>Lamp</h1><button>Buy now</button><p>$17</p>", "Chair"),
+        item("<h1 hidden>Lamp</h1>", "Lamp"),
+    ]:
+        assert retrieve("product", [page]).answer is None
+
+
+def test_product_microdata_uses_nearest_scope() -> None:
+    html = """<main itemscope itemtype="https://schema.org/Product">
+    <h1 itemprop="name">Hiking pack</h1>
+    <div itemscope itemtype="https://schema.org/Brand"><span itemprop="name">Outfitters</span></div></main>"""
+    page = parse_html(html.encode(), "https://store.example/pack")
+    assert page.item_names == ["Hiking pack"]
+    assert retrieve("product", [page]).answer == "Hiking pack"
+    assert "item_names" not in page.model_dump()

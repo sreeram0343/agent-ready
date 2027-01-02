@@ -117,3 +117,4 @@ the corresponding need appears.
 - [x] Broker one operator-approved, same-origin JSON GET in a disposable browser check.
 - [x] Add opt-in cross-domain field checks with separate directed and planner results.
 - [x] Plan bounded secondary tasks from content structure without changing core site scoring.
+- [x] Corroborate single-product JSON-LD and microdata with visible heading evidence.
