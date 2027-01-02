@@ -194,3 +194,10 @@ No redirects or browser-supplied credentials are forwarded. Only a numeric
 page parameter is allowed. The response must be a JSON object or array
 within 256 KiB. The CLI records `json_read` separately from panel success.
 The rendered content can appear in reports, so never approve sensitive data.
+
+### Live field benchmarks
+
+Run `python -m agentready.evaluation.field` for the nine-host static
+trial and `python -m agentready.evaluation.blind` for the catalog regression.
+Both make public requests and are excluded from automated tests.
+See [test results and limitations](docs/TEST_REPORT.md).

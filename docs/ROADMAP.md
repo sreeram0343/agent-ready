@@ -115,3 +115,4 @@ the corresponding need appears.
 - [x] Prioritize price-bearing card headings within each crawl depth.
 - [x] Verify product headings against identifiers, title, stock and price evidence.
 - [x] Broker one operator-approved, same-origin JSON GET in a disposable browser check.
+- [x] Add opt-in cross-domain field checks with separate directed and planner results.

@@ -112,3 +112,32 @@ JSON allowance extracted 5 passages (74 characters). With one approved
 to 75 passages (1425 characters). Both runs found four links. This validates
 initial hydration. A separate local fixture tests a click-triggered read,
 cookie isolation, rejected writes and redirects, and a rate-limited response.
+
+### Cross-domain field trial
+
+Run `python -m agentready.evaluation.field` explicitly. The nine URLs,
+tasks and candidate answers were fixed before the first run. The planner
+sees the page alone. A second pass receives the task but no answer.
+Grading compares exact case-insensitive strings. If an expected span is
+absent from sampled text, mark the reference unconfirmed. A match tests
+text retrieval only. These author-selected cases lack independent human
+adjudication. Live content may drift, so compare passage digests before
+interpreting changes. The original book catalog is excluded.
+
+| Host | Task | Directed | Adaptive |
+| --- | --- | --- | --- |
+| Scrapeme | Product | Abstained | Abstained |
+| Demoblaze | Product | Missing | Missing |
+| Flask | Install | Match | Match |
+| pytest | Install | Abstained | Abstained |
+| Requests | Install | Match | Match |
+| GOV.UK | Heading | Match | Not planned |
+| W3C | Heading | Match | Match |
+| IANA | Heading | Match | Not planned |
+| OpenLearn | Heading | Missing | Missing |
+
+First run totals were five directed and three adaptive matches across nine
+targets. Seven documents were analyzed. OpenLearn policy could not be
+verified. Demoblaze yielded no parsed document. Neither was retried outside
+the crawler. A heading match on W3C came from the unknown-purpose fallback.
+No extraction rules were changed after observing these outcomes.
