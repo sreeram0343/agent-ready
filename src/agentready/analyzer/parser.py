@@ -1,5 +1,6 @@
 """Extract typed discovery evidence from HTML without executing scripts."""
 
+import re
 from collections import Counter
 from urllib.parse import urljoin, urlsplit
 
@@ -68,6 +69,7 @@ class Page(BaseModel):
     passage_labels: dict[int, str] = Field(default_factory=dict, exclude=True)
     dates: list[str] = Field(default_factory=list, exclude=True)
     advertised: list[str] = Field(default_factory=list, exclude=True)
+    product_links: set[str] = Field(default_factory=set, exclude=True)
     stylesheets: list[str] = Field(default_factory=list, exclude=True)
     scripts: list[str] = Field(default_factory=list, exclude=True)
     scripted: bool = False
@@ -197,6 +199,21 @@ def _passages(body: Tag) -> tuple[list[str], dict[int, str]]:
     return [value for _, value in groups], labels
 
 
+def _product_links(soup: BeautifulSoup, base: str) -> set[str]:
+    """Prefer a card's detail heading over its image, category and cart links."""
+    targets = set()
+    for heading in soup.select("h2 a[href], h3 a[href], h4 a[href]", limit=300):
+        card = heading.find_parent(["article", "li"])
+        if not card or not re.search(
+            r"[$£€₹]\s*\d|\d\s*(?:USD|EUR|GBP|INR)\b", _text(card)[:1500]
+        ):
+            continue
+        target = _resolve(base, _attr(heading, "href"))
+        if target and (_text(heading) or _attr(heading, "title")):
+            targets.add(target)
+    return targets
+
+
 def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
     """Recover imperfect HTML with lxml and resolve links against the first base."""
     url = validate_url(url)
@@ -245,6 +262,7 @@ def parse_html(body: bytes, url: str, charset: str | None = None) -> Page:
     scripts = soup.select('script:not([type="application/ld+json" i])')
     passages, passage_labels = _passages(soup.body or soup)
     return Page(
+        product_links=_product_links(soup, base),
         passages=passages,
         passage_labels=passage_labels,
         advertised=_advertisements(soup, base),

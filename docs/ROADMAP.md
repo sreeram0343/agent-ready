@@ -112,3 +112,4 @@ the corresponding need appears.
 - [x] Separate external product and price references from single-page task predictions.
 - [x] Add opt-in read-only Chromium checks for a single JavaScript disclosure or tab.
 - [x] Capture bounded same-origin CSS to verify hidden panels during opt-in checks.
+- [x] Prioritize price-bearing card headings within each crawl depth.

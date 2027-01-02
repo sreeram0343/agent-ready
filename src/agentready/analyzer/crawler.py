@@ -140,6 +140,7 @@ async def crawl(
 
     queries: dict[str, set[str]] = {}
     priorities: dict[str, str] = {}
+    products: set[str] = set()
 
     def discover(raw: str, label: str = "") -> None:
         """Deduplicate on enqueue, before consuming budget or creating tasks."""
@@ -397,6 +398,7 @@ async def crawl(
             if urls == [seed] and completed:
                 queries.update(task_terms(completed[0]))
             for page in completed:
+                products.update(page.product_links)
                 for index, link in enumerate(page.links, 1):
                     if index % 128 == 0:
                         await asyncio.sleep(0)
@@ -419,7 +421,13 @@ async def crawl(
                 # Give each task one early opportunity without starving other sections.
                 first: dict[str, str] = {}
                 sections: dict[str, deque[str]] = {}
+                # Cap the product prefix at the evaluation sample budget.
+                # Deduplicated image links inherit the heading's card evidence.
+                details = []
                 for link in frontier:
+                    if link in products and len(details) < report.sample_limit:
+                        details.append(link)
+                        continue
                     task = priorities.get(link)
                     if task and task not in first:
                         first[task] = link
@@ -427,6 +435,7 @@ async def crawl(
                     section = urlsplit(link).path.split("/")[1]
                     sections.setdefault(section, deque()).append(link)
                 frontier.clear()
+                frontier.extend(details)
                 frontier.extend(first.values())
                 active = deque(sections.values())
                 while active:

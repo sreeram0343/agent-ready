@@ -388,3 +388,17 @@ def test_deadline_prioritizes_study_targets_without_page_cap(site: "Site") -> No
     assert result.sitemap and result.sitemap.missing == 1
     assert result.discovered == 202
     assert site.calls[3:5] == ["/study/101", "/study/admissions"]
+
+
+def test_price_cards_outrank_navigation_and_duplicate_images(site: "Site") -> None:
+    site.routes.update(
+        {
+            "/": links("/shop", "/topics")
+            + '<li><a href="/p"><img></a><h3><a href="/p">Notebook</a></h3><span>$17</span></li><article><h2><a href="/q">Lens</a></h2>89 EUR</article>',
+            "/p": "Notebook",
+            "/q": "Lens",
+        }
+    )
+    result = asyncio.run(scan(limit=3))
+    assert site.calls[-2:] == ["/p", "/q"]
+    assert result.duplicates == 1
