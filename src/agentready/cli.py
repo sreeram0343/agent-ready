@@ -20,10 +20,14 @@ from agentready.evaluation.readiness import evaluate
 from agentready.llm import GeminiClient, run_agentic_audit
 
 
-async def _scan(url: str, settings: Settings, probe: bool = False) -> CrawlReport:
+async def _scan(
+    url: str, settings: Settings, probe: bool = False, data_path: str | None = None
+) -> CrawlReport:
     """Keep socket cleanup inside the event loop, including on cancellation."""
     async with Fetcher(settings) as client:
-        return await crawl(url, client, probe=probe, timeout=35 if probe else None)
+        return await crawl(
+            url, client, probe=probe, data_path=data_path, timeout=35 if probe else None
+        )
 
 
 def _safe(value: Any) -> Any:
@@ -113,6 +117,8 @@ def _display(data: dict[str, Any]) -> None:
             print(f"  [{rec['priority']}] {rec['title']}: {rec['action']}")
     if data.get("interactive_outcome") != "not_requested":
         print("Panel interaction", data["interactive_outcome"])
+    if data.get("json_read") != "disabled":
+        print("JSON read", data["json_read"])
     print("Crawl stopped:", data["stop_reason"])
     for warning in data["warnings"]:
         print("Warning:", warning)
@@ -143,6 +149,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Test one local JS panel on a single approved page",
     )
+    parser.add_argument(
+        "--read-json",
+        metavar="PATH",
+        help="Approve one known public read-only JSON path for --probe-panel",
+    )
     args = parser.parse_args(argv)
     try:
         configure_logging(stream=sys.stderr)
@@ -154,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.probe_panel:
             options.update(max_pages=1, render_pages=1, check_llms=False)
         config = Settings.model_validate(options)
-        result = asyncio.run(_scan(args.url, config, args.probe_panel))
+        result = asyncio.run(_scan(args.url, config, args.probe_panel, args.read_json))
     except (AgentReadyError, httpx.InvalidURL, ValidationError, ValueError) as exc:
         # Avoid printing parser diagnostics that might contain the raw input.
         message = (

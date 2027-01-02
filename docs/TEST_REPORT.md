@@ -103,3 +103,12 @@ names until the identifier check. Both routes then matched 5/5 names and
 5/5 prices. The catalog now informs development and is a regression set.
 The 24-case validation split retained 15/18 adaptive answers and zero false
 answers. These results do not establish performance on other stores.
+
+### Server-backed hydration
+
+For the Quotes to Scrape scrolling page, a fresh Chromium run without the
+JSON allowance extracted 5 passages (74 characters). With one approved
+`/api/quotes?page=1` read, Chromium received an XHR 200 and extraction rose
+to 75 passages (1425 characters). Both runs found four links. This validates
+initial hydration. A separate local fixture tests a click-triggered read,
+cookie isolation, rejected writes and redirects, and a rate-limited response.

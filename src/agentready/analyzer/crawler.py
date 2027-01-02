@@ -1,6 +1,8 @@
 """Same-origin, breadth-first website discovery."""
 
 import asyncio
+import json
+import re
 from collections import deque
 from collections.abc import Callable
 from typing import Any
@@ -58,6 +60,7 @@ class CrawlReport(BaseModel):
     retries: int = 0
     llms: str = "not_checked"
     browser_outcome: str = "not_checked"
+    json_read: str = "disabled"
     interactive_outcome: str = "not_requested"
     elapsed_ms: int = 0
     sample_limit: int = Field(default=12, exclude=True)
@@ -90,6 +93,7 @@ async def crawl(
     progress: Callable[[str], None] | None = None,
     timeout: float | None = None,
     probe: bool = False,
+    data_path: str | None = None,
 ) -> CrawlReport:
     """Crawl an approved origin using a caller-managed client."""
     seed = str(httpx.URL(validate_url(start)))
@@ -103,6 +107,21 @@ async def crawl(
         return urlsplit(url)[:2] == origin
 
     root = f"{origin[0]}://{origin[1]}/"
+    data_url = None
+    if data_path is not None:
+        # No arbitrary URL, credential, action parameter or browser-chosen path.
+        if (
+            not probe
+            or origin[0] != "https"
+            or len(data_path) > 256
+            or not re.fullmatch(
+                r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+(?:\.json)?/?(?:\?page=[1-9][0-9]{0,2})?",
+                data_path,
+            )
+        ):
+            raise ValueError("Expected one public HTTPS JSON path.")
+        data_url = root.rstrip("/") + data_path
+        report.json_read = "not_requested"
     robots_url = root + "robots.txt"
     clock = asyncio.get_running_loop().time
     started = clock()
@@ -276,6 +295,33 @@ async def crawl(
             def record(outcome: str) -> None:
                 report.interactive_outcome = outcome
 
+            async def read_once() -> bytes | None:
+                if data_url is None or report.json_read != "not_requested":
+                    return None
+                report.json_read = "unavailable"
+                # A separate client carries no page cookies or browser headers.
+                small = settings.model_copy(
+                    update={
+                        "max_redirects": 0,
+                        "max_response_bytes": min(262144, settings.max_response_bytes),
+                        "request_timeout": min(settings.request_timeout, 4),
+                    }
+                )
+                try:
+                    async with Fetcher(small) as reader:
+                        response = await reader.fetch(
+                            data_url, json_doc=True, allowed=permitted_path
+                        )
+                    if not isinstance(json.loads(response.body), (list, dict)):
+                        return None
+                except WebsiteFetchError as exc:
+                    back_off(exc)
+                    return None
+                except (ValueError, RecursionError):
+                    return None
+                report.json_read = "fetched"
+                return response.body
+
             rendered = await replay(
                 shared_browser,
                 doc,
@@ -283,6 +329,9 @@ async def crawl(
                 settings.max_response_bytes,
                 capture=capture,
                 styles=styles,
+                json_request=(data_url, read_once)
+                if data_url and doc.url == seed
+                else None,
                 interaction=record if probe and doc.url == seed else None,
             )
             rendered.static_chars = sum(map(len, page.passages))

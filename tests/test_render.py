@@ -251,3 +251,93 @@ def test_probe_loads_only_local_css(
     report = asyncio.run(run())
     assert report.interactive_outcome == "tab_revealed"
     assert site.calls == ["/robots.txt", "/", "/page.css"]
+
+
+@pytest.mark.parametrize("status", [200, 302, 429])
+def test_one_read_only_json_request(
+    site: "Site", monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    monkeypatch.setattr(
+        "agentready.evaluation.navigation.browser_session",
+        lambda **kw: browser_session(),
+    )
+    site.routes.update(
+        {
+            "/": httpx.Response(
+                200,
+                headers={"content-type": "text/html", "set-cookie": "session=test"},
+                text="""<button aria-expanded="false" aria-controls="info">Show</button>
+        <section id="info" hidden></section>
+        <script>
+        document.querySelector('button').onclick=async function(){
+            fetch("/data", {method:"POST"}).catch(()=>{});
+            fetch("/other").catch(()=>{});
+            const value=await (await fetch('/data')).json();
+            this.setAttribute('aria-expanded','true');
+            document.querySelector('section').textContent=value.name;
+            document.querySelector('section').hidden=false;
+            fetch("/data").catch(()=>{});
+        }
+        </script>""",
+            ),
+            "/data": httpx.Response(
+                status, headers={"location": "/other"}, json={"name": "private-marker"}
+            ),
+        }
+    )
+    original = site.handle
+
+    async def inspect(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        if request.url.path == "/data":
+            assert "cookie" not in request.headers
+        return await original(request)
+
+    monkeypatch.setattr(site, "handle", inspect)
+
+    async def run():
+        async with Fetcher(
+            Settings(_env_file=None, max_pages=1, render_pages=1)
+        ) as client:
+            return await crawl(URL, client, probe=True, data_path="/data")
+
+    result = asyncio.run(run())
+    assert result.json_read == ("fetched" if status == 200 else "unavailable")
+    assert (result.interactive_outcome == "disclosure_revealed") == (status == 200)
+    assert "private-marker" not in result.model_dump_json()
+    assert site.calls == ["/robots.txt", "/", "/data"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["//other.example/api", "/../api", "/api?delete=1", "https://other.example/api"],
+)
+def test_invalid_json_path_precedes_network(path: str, site: "Site") -> None:
+    async def run():
+        async with Fetcher(Settings(_env_file=None)) as client:
+            await crawl(URL, client, probe=True, data_path=path)
+
+    with pytest.raises(ValueError):
+        asyncio.run(run())
+    assert not site.calls
+
+
+def test_pending_json_hydration() -> None:
+    async def run():
+        async def read():
+            await asyncio.sleep(0.8)
+            return b'{"name":"Late arrival"}'
+
+        async with browser_session() as browser:
+            doc = Document(
+                URL,
+                b"""<main>Skeleton</main><script>
+            fetch('/catalog').then(r=>r.json()).then(d=>document.querySelector('main').textContent=d.name)
+            </script>""",
+                "utf-8",
+            )
+            return await replay(
+                browser, doc, {}, 10000, json_request=(URL + "catalog", read)
+            )
+
+    assert asyncio.run(run()).passages == ["Late arrival"]

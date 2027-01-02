@@ -184,3 +184,13 @@ state and reveal a previously hidden nonempty panel at the same URL.
 Check `interactive_outcome` separately from navigation and readiness.
 CSS-dependent controls and server-backed interactions can remain unverified.
 The public service does not enable this mode.
+
+For a known public read-only endpoint, add one exact same-origin path.
+For example, run
+`python -m agentready https://quotes.toscrape.com/scroll --probe-panel --read-json "/api/quotes?page=1" --json`.
+Only approve a GET you know has no side effects. The page can trigger
+one fresh, cookie-free HTTPX read under robots and destination checks.
+No redirects or browser-supplied credentials are forwarded. Only a numeric
+page parameter is allowed. The response must be a JSON object or array
+within 256 KiB. The CLI records `json_read` separately from panel success.
+The rendered content can appear in reports, so never approve sensitive data.

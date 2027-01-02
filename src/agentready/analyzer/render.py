@@ -2,7 +2,7 @@
 
 import asyncio
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from playwright.async_api import Browser, Error, Route
 from playwright.async_api import Page as Tab
@@ -18,7 +18,7 @@ _POLICY = (
 )
 
 
-async def probe_panel(tab: Tab) -> str:
+async def probe_panel(tab: Tab, *, wait_ms: int = 900) -> str:
     """Click one non-form disclosure or tab and verify its associated panel."""
     # Prefer content over global navigation and account menus.
     main = tab.locator('main, [role="main"]')
@@ -56,7 +56,7 @@ async def probe_panel(tab: Tab) -> str:
             continue
         try:
             await handle.click(timeout=800)
-            await panel.wait_for(state="visible", timeout=900)
+            await panel.wait_for(state="visible", timeout=wait_ms)
             if (
                 tab.url == start
                 and await handle.get_attribute(attr) == "true"
@@ -77,6 +77,7 @@ async def replay(
     limit: int,
     *,
     styles: dict[str, bytes] | None = None,
+    json_request: tuple[str, Callable[[], Awaitable[bytes | None]]] | None = None,
     capture: Callable[[str], None] | None = None,
     interaction: Callable[[str], None] | None = None,
 ) -> Page:
@@ -90,10 +91,35 @@ async def replay(
     )
     document_served = False
     locked = False
+    pending = asyncio.Event()
+    pending.set()
+    policy = _POLICY
+    if json_request:
+        policy = policy.replace("connect-src 'none'", "connect-src 'self'")
 
     async def serve(route: Route) -> None:
         nonlocal document_served
         request = route.request
+        if (
+            json_request
+            and pending.is_set()
+            and document_served
+            and request.method == "GET"
+            and request.resource_type in {"fetch", "xhr"}
+            and request.url == json_request[0]
+        ):
+            pending.clear()
+            try:
+                body = await json_request[1]()
+                if body is not None:
+                    await route.fulfill(
+                        body=body,
+                        content_type="application/json",
+                        headers={"X-Content-Type-Options": "nosniff"},
+                    )
+                    return
+            finally:
+                pending.set()
         if not locked and request.method == "GET":
             if (
                 request.resource_type == "document"
@@ -105,7 +131,7 @@ async def replay(
                     body=doc.body,
                     content_type="text/html; charset=" + (doc.charset or "utf-8"),
                     headers={
-                        "Content-Security-Policy": _POLICY
+                        "Content-Security-Policy": policy
                         + (
                             "; sandbox allow-scripts allow-same-origin"
                             if interaction
@@ -129,7 +155,7 @@ async def replay(
         await route.abort()
 
     try:
-        async with asyncio.timeout(6):
+        async with asyncio.timeout(13 if json_request else 6):
             await context.route("**/*", serve)
             tab = await context.new_page()
             await tab.goto(doc.url, wait_until="domcontentloaded")
@@ -159,6 +185,10 @@ async def replay(
                 const deadline = setTimeout(finish, 2500);
                 observe();
             })""")
+            # A quiet DOM can still have an outstanding hydration request.
+            if not pending.is_set():
+                await pending.wait()
+                await tab.wait_for_timeout(300)
             markup = await tab.evaluate(
                 "(limit) => {const html=document.documentElement.outerHTML;return html.length<=limit ? html : null}",
                 limit,
@@ -180,8 +210,12 @@ async def replay(
                     interaction("restricted")
                 else:
                     try:
-                        async with asyncio.timeout(2):
-                            interaction(await probe_panel(tab))
+                        async with asyncio.timeout(6 if json_request else 2):
+                            interaction(
+                                await probe_panel(
+                                    tab, wait_ms=4500 if json_request else 900
+                                )
+                            )
                     except (TimeoutError, Error):
                         interaction("change_unverified")
             return page

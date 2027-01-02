@@ -114,3 +114,4 @@ the corresponding need appears.
 - [x] Capture bounded same-origin CSS to verify hidden panels during opt-in checks.
 - [x] Prioritize price-bearing card headings within each crawl depth.
 - [x] Verify product headings against identifiers, title, stock and price evidence.
+- [x] Broker one operator-approved, same-origin JSON GET in a disposable browser check.
