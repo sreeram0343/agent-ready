@@ -29,3 +29,13 @@ precision was 1.0, recall 0.9130 and F1 0.9545 with zero false positives.
 Direct queries answered 13/18 correctly. Adaptive tasks answered 12/18.
 Repeated outputs matched on all 24. These small single-document tests do
 not measure live site coverage, browser interaction or provider inference.
+
+### Label context regression
+
+After inspecting validation misses, reran the unchanged fixtures using
+`python -m agentready.evaluation.accuracy`. Adaptive correct answers rose
+from 12 to 15 of 18 and direct answers from 13 to 16. Both false answer
+counts fell from one to zero. Classification F1 remained 0.9545.
+Holdout and challenge retained 14/14 and 15/15 adaptive answers.
+These are regression results after error analysis. A fresh blind sample
+is needed to estimate generalization.

@@ -54,8 +54,8 @@ _LABELS = {
     "project": "project|selected work",
     "skills": "skills|tech stack|technologies",
     "course": "course(?: title| name)?|program(?: name)?|degree",
-    "admission": "admission requirements|eligibility|prerequisites",
-    "feature": "feature|capability",
+    "admission": "admissions? requirements?|eligibility|prerequisites?",
+    "feature": "feature|capability|featured tool",
     "service": "service",
     "industry": "industry|sector",
     "product": "product(?: name)?|item(?: name)?",
@@ -293,7 +293,7 @@ def verify(page: Page, index: int, task: str, answer: str) -> bool:
         # leftover "Was" only when an explicit current-price marker follows.
         context = re.sub(r"\bwas\s+(?=now\b)", "", source, flags=re.I)
         if re.search(
-            r"\b(?:discount|save|shipping|was|coupon|tax|refund|never|not|donate|off)\b",
+            r"\b(?:discount|save|shipping|delivery|postage|handling|was|coupon|tax|refund|never|not|donate|off)\b",
             context,
             re.I,
         ):

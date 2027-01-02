@@ -195,3 +195,21 @@ def test_challenge_body_and_captcha_documentation() -> None:
     assert retrieve("heading", [challenge]).answer is None
     docs = parse_html(b"<h1>CAPTCHA integration guide</h1>", "https://site.example/")
     assert retrieve("heading", [docs]).answer == "CAPTCHA integration guide"
+
+
+def test_local_heading_context_and_incidental_delivery_costs() -> None:
+    from agentready.analyzer.parser import parse_html
+    from agentready.evaluation.retrieval import retrieve
+
+    page = parse_html(
+        b"<h2>Admissions requirements</h2><ol><li>Submit a transcript</li></ol>"
+        b"<h3>Service</h3><a href='/abc'>Reserve a room</a>"
+        b"<h2>Feature</h2><details open><summary>Batch exports</summary></details>"
+        b"<p>Delivery costs $9</p><h2>Course</h2><aside></aside><ul><li>Wrong</li></ul>",
+        "https://site.example/",
+    )
+    assert retrieve("admission", [page]).answer == "Submit a transcript"
+    assert retrieve("feature", [page]).answer == "Batch exports"
+    assert retrieve("service", [page]).answer == "Reserve a room"
+    assert retrieve("price", [page]).answer is None
+    assert retrieve("course", [page]).answer is None

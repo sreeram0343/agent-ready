@@ -106,3 +106,4 @@ the corresponding need appears.
 - [x] Prioritize task links within each BFS depth under time or page limits.
 - [x] Report sitemap document outcomes and explain missing retrieval evidence.
 - [x] Version proportional link and heading checks while retaining historical grades.
+- [x] Resolve adjacent heading labels for lists, disclosures and links. Reject delivery costs.

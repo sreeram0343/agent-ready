@@ -131,6 +131,7 @@ def _passages(body: Tag) -> tuple[list[str], dict[int, str]]:
     """Keep inline emphasis together and preserve explicit HTML label relationships."""
     groups: list[tuple[Tag | None, str]] = []
     join = {"h1", "h2", "h3", "h4", "h5", "h6", "dt", "dd", "th", "td", "p", "pre"}
+    join.update({"li", "summary"})
     for node in body.find_all(string=True):
         if type(node) is not NavigableString or not node.strip():
             continue
@@ -155,6 +156,8 @@ def _passages(body: Tag) -> tuple[list[str], dict[int, str]]:
             if block is None and parent.name in join:
                 block = parent
         else:
+            if block is None and node.parent and node.parent.name == "a":
+                block = node.parent
             # Loop completion means no ancestor hid or invalidated the text.
             value = " ".join(node.split())
             if block is not None and groups and groups[-1][0] is block:
@@ -168,11 +171,22 @@ def _passages(body: Tag) -> tuple[list[str], dict[int, str]]:
         if not index or tag is None:
             continue
         previous, label = groups[index - 1]
+        if previous is None or len(label) > 60:
+            continue
+        # Accept a direct heading or the first item in an adjacent container.
+        container = tag
         if (
-            previous is None
-            or len(label) > 60
-            or tag.find_previous_sibling() is not previous
+            tag.name in {"li", "summary"}
+            and tag.parent
+            and tag.parent.name in {"ul", "ol", "details"}
         ):
+            if tag.find_previous_sibling() is not None:
+                continue
+            container = tag.parent
+        if container.find_previous_sibling() is not previous:
+            continue
+        if previous.name in {"h2", "h3", "h4"} and tag.name in {"a", "li", "summary"}:
+            labels[index] = label.rstrip(":")
             continue
         pair = (previous.name, tag.name)
         if pair in {("dt", "dd"), ("th", "td")} or (
